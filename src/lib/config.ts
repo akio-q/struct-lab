@@ -1,7 +1,7 @@
 import { ApiError } from "@/lib/api/errors"
 
 /**
- * Public configuration for the StructLab API integration.
+ * Public configuration for the StructLab API and Cognito integrations.
  *
  * Each variable is referenced literally as `process.env.NEXT_PUBLIC_...` inside
  * a function. Next.js inlines those references at build time, so destructuring
@@ -17,6 +17,18 @@ const API_BASE_URL_VAR = "NEXT_PUBLIC_API_BASE_URL"
 const COGNITO_REGION_VAR = "NEXT_PUBLIC_COGNITO_REGION"
 const COGNITO_USER_POOL_ID_VAR = "NEXT_PUBLIC_COGNITO_USER_POOL_ID"
 const COGNITO_CLIENT_ID_VAR = "NEXT_PUBLIC_COGNITO_CLIENT_ID"
+
+// AWS region codes use lowercase, hyphen-separated names with a numeric suffix.
+// Accept additional partition/name segments rather than keeping a region allowlist:
+// https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-region-billing-codes.html
+const COGNITO_REGION_PATTERN = /^[a-z]+(?:-[a-z]+)+-\d+$/
+
+// Cognito's documented API constraints (also checked by the SDK for pool IDs):
+// https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_DescribeUserPoolClient.html
+const COGNITO_USER_POOL_ID_PATTERN = /^([\w-]+)_[0-9a-zA-Z]+$/
+const COGNITO_USER_POOL_ID_MAX_LENGTH = 55
+const COGNITO_CLIENT_ID_PATTERN = /^[\w+]+$/
+const COGNITO_CLIENT_ID_MAX_LENGTH = 128
 
 const LOCAL_HOSTNAMES: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "::1", "[::1]"])
 
@@ -106,24 +118,44 @@ export function isApiConfigured(): boolean {
   }
 }
 
+/** Validates syntax only, on demand; no SDK initialization or AWS requests. */
 export function getCognitoConfig(): CognitoConfig {
-  return {
-    region: readRequired(process.env.NEXT_PUBLIC_COGNITO_REGION, COGNITO_REGION_VAR),
-    userPoolId: readRequired(
-      process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID,
-      COGNITO_USER_POOL_ID_VAR,
-    ),
-    clientId: readRequired(process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID, COGNITO_CLIENT_ID_VAR),
+  const region = readRequired(process.env.NEXT_PUBLIC_COGNITO_REGION, COGNITO_REGION_VAR)
+  const userPoolId = readRequired(
+    process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID,
+    COGNITO_USER_POOL_ID_VAR,
+  )
+  const clientId = readRequired(process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID, COGNITO_CLIENT_ID_VAR)
+
+  if (!COGNITO_REGION_PATTERN.test(region)) {
+    throw new ConfigurationError(`${COGNITO_REGION_VAR} must be an AWS region code.`)
   }
+
+  const poolMatch = COGNITO_USER_POOL_ID_PATTERN.exec(userPoolId)
+
+  if (userPoolId.length > COGNITO_USER_POOL_ID_MAX_LENGTH || poolMatch === null) {
+    throw new ConfigurationError(
+      `${COGNITO_USER_POOL_ID_VAR} must be a valid Cognito user pool ID.`,
+    )
+  }
+
+  if (poolMatch[1] !== region) {
+    throw new ConfigurationError(`${COGNITO_USER_POOL_ID_VAR} must match ${COGNITO_REGION_VAR}.`)
+  }
+
+  if (clientId.length > COGNITO_CLIENT_ID_MAX_LENGTH || !COGNITO_CLIENT_ID_PATTERN.test(clientId)) {
+    throw new ConfigurationError(`${COGNITO_CLIENT_ID_VAR} must be a valid Cognito app client ID.`)
+  }
+
+  return { region, userPoolId, clientId }
 }
 
-/** Reserved for the future sign-in flow; public API calls do not need it. */
+/** True only when all Cognito values pass validation; independent of public API calls. */
 export function isCognitoConfigured(): boolean {
-  const region = process.env.NEXT_PUBLIC_COGNITO_REGION
-  const userPoolId = process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID
-  const clientId = process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID
-
-  return [region, userPoolId, clientId].every(
-    (value) => typeof value === "string" && value.trim() !== "",
-  )
+  try {
+    getCognitoConfig()
+    return true
+  } catch {
+    return false
+  }
 }
