@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test } from "./fixtures"
 import { openPlayground, structurePanel } from "./helpers"
 
 test("moves through the trace with the stepper and resets to the first step", async ({ page }) => {

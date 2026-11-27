@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test } from "./fixtures"
 import { openPlayground, structurePanel, structureTab } from "./helpers"
 
 test("loads the structure from ?structure and falls back for unknown values", async ({ page }) => {

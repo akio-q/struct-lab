@@ -12,6 +12,7 @@ export default defineConfig({
   use: {
     baseURL,
     trace: "on-first-retry",
+    serviceWorkers: "block",
   },
   projects: [
     {
@@ -22,7 +23,17 @@ export default defineConfig({
   webServer: {
     command: "pnpm dev",
     url: baseURL,
-    reuseExistingServer: !process.env.CI,
+    // Never reuse a developer server that may have live API configuration.
+    reuseExistingServer: false,
     timeout: 120_000,
+    env: {
+      // Registration E2E tests mock same-origin `/students` and `/health`
+      // requests with page.route(). This guarantees the suite never needs a
+      // committed env file. The automatic fixture blocks unexpected requests.
+      NEXT_PUBLIC_API_BASE_URL: baseURL,
+      NEXT_PUBLIC_COGNITO_REGION: "",
+      NEXT_PUBLIC_COGNITO_USER_POOL_ID: "",
+      NEXT_PUBLIC_COGNITO_CLIENT_ID: "",
+    },
   },
 })
