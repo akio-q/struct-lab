@@ -1,8 +1,68 @@
-# Cognito adapter boundary
+# Private authentication boundary
+
+## Runtime and UI boundary (P5-05.3)
+
+`auth-store.ts` lazily owns one runtime per browser document. Only a subscription, UI action or internal runtime acquisition creates it; imports and snapshot reads are pure. Server calls never construct a runtime or load the SDK. `useAuth()` uses `useSyncExternalStore` and returns only `{ snapshot, actions }`. The frozen unauthenticated server snapshot is deterministic, including while a browser session exists. Hydration starts from that snapshot before subscribing to client state. Client snapshots and hook results retain their references until their sanitized contents change. There is no root provider or authentication-dependent layout, and no existing public route imports the runtime/hook.
+
+UI actions are `signIn`, `completeNewPassword`, `cancelChallenge`, `retryRefresh` and immediate local `logout`. Action results contain only completion, obsolescence or a fixed safe error, never a credential. Public snapshots contain only status, safe errors/recovery indicators, missing-attribute descriptors and the **untrusted** teacher hint. They contain no email, canonical username, passwords, submitted/existing attribute values, challenge IDs, SDK/session objects, token identities or revisions. Snapshots/descriptors/errors are frozen; enumeration and JSON expose only this allowlist. All SDK behavior remains inside `cognito-adapter.ts`.
+
+### Transitions
+
+| Event                                                   | Public state                                      | Private lifetime                                          |
+| ------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------------- |
+| Initial document / logout / challenge cancellation      | `unauthenticated`                                 | No retained attempt or session                            |
+| Explicit sign-in                                        | `signing-in`                                      | New isolated attempt and generation                       |
+| Supported password challenge                            | `new-password-required`                           | Original attempt, sanitized descriptors, bounded lifetime |
+| Challenge submission / correctable local failure        | Same challenge with `pending: true` / safe error  | Original deadline is unchanged                            |
+| Accepted sign-in, completion or renewal                 | `authenticated`                                   | Current private session and new token revision            |
+| On-demand or explicitly forced renewal                  | `refreshing`                                      | One flight; old credentials immediately blocked           |
+| Completed eligible transient renewal failure            | `recoverable-failure` with `retry-refresh`        | Preserve attempt, but keep old credentials blocked        |
+| Other sign-in failure                                   | `recoverable-failure` with fresh-sign-in recovery | Dispose attempt; no automatic retry                       |
+| Local access expiration                                 | `expired`, `access-expired`, `retry-refresh`      | Renewable session remains private; no network activity    |
+| Terminal failure / operation timeout / challenge expiry | `expired` with specific reason, `fresh-sign-in`   | Retire generation and dispose entire attempt              |
+| Conditional internal forbidden invalidation             | `forbidden`                                       | Dispose attempt; no frontend group-based authorization    |
+
+Duplicate submissions during an active operation return `operation-in-progress` before SDK work starts. `signIn(..., { replace: true })` explicitly replaces a pending operation. A subsequent independent sign-in always starts a fresh lifecycle rather than reusing a challenge/session. Passwords are passed unchanged and are never stored in runtime fields. No application retry loop or periodic/background network renewal exists.
+
+### Generation, operation and revision guards
+
+Every retired/new authentication lifecycle has a fresh private `Symbol` generation. Each asynchronous operation has distinct object identity, captures its generation and (for refresh) its token revision, and owns its timer and bounded result promise. Only the current operation may commit. Every accepted credential replacement increments the private revision and creates an opaque identity authenticated by a private `WeakMap`. Neither JSON nor a fabricated object can recreate it. Generation identity protects against revision reuse across lifecycles. Stale callbacks, timer delivery and cleanup cannot overwrite or dispose a newer attempt/flight, even if the adapter delivered a result before logout but the runtime has not consumed it yet.
+
+### Application deadlines and credential validity
+
+Centralized `AUTH_TIMING` defaults are **30 seconds** for sign-in, **30 seconds** for challenge completion, **60 seconds** for refresh and **180 seconds maximum** for the local challenge lifetime. These are application engineering limits, not AWS configuration values. The challenge deadline is anchored conservatively to sign-in start, consuming elapsed SRP time; it is not knowledge of Cognito's exact server-side expiry. Local validation never resets it. A completion must satisfy both its operation deadline and the original challenge lifetime.
+
+Operation/challenge deadlines use both wall and monotonic clocks; either elapsed bound expires them. Timers settle pending runtime callers without awaiting SDK network completion. Commit paths, subsequent actions and credential reads also enforce deadlines, so suspended/delayed browser timers cannot authorize stale results. Retirement clears timers/handles and synchronously disposes the **entire** attempt/cache; continuing then requires fresh sign-in. Timeout identifies local retirement, not confirmed server rejection, network cancellation or remote revocation.
+
+Access validity is `accessExpiresAt - (Date.now() / 1000 - clockDrift)`, using access metadata, never ID-token expiration. Acquisition above the **60-second** safety window returns a capability without renewal. At or below it (including an expired but renewable access token), acquisition starts/joins one on-demand refresh. Capability reads recheck session/identity/deadlines and fail closed inside that window: a delayed consumer must reacquire. Synchronous reads never start network activity. A local expiry timer updates usability only; it never refreshes or disposes an otherwise renewable session. Refresh cancels that timer because the adapter revokes its old handle before delivering the replacement. Acquisitions join an existing flight **before** inspecting that revoked handle. A replacement with at most 60 seconds remaining is rejected and retired, not refreshed in a loop.
+
+Refresh policy inspects **both error code and recovery**. Definitive `refresh-rejected`, invalid/revoked handles, malformed outcomes, fresh-sign-in recovery and timeouts retire the attempt. Only completed `refresh-unavailable` + `retry-refresh` with an eligible handle preserves it for a later explicit retry/acquisition. Old credentials stay blocked after that transient failure. This is not a claim that the refresh credential was rejected by Cognito. All joined callers settle consistently; no captured token survives an asynchronous wait. SDK-internal retries remain accepted unchanged.
+
+### Internal P5-06 interface
+
+`getBrowserAuthRuntime()` and `runtime.credentials` are **internal**, not UI capabilities:
+
+- `acquire()` returns a short-lived, non-enumerable, redacted credential capability or safe failure/obsolescence.
+- `renewRejected(identity)` forces actual refresh for the current revision, joins its existing flight, or reuses/reacquires a superseding revision within the same generation. An obsolete generation can never refresh a newer session.
+- `isCurrent(identity)` checks generation/revision identity only, not validity/authorization; the capability's own `isCurrent()`/`readAccessToken()` additionally enforce usability. Read immediately before use, not into long-lived state.
+- `invalidateIfCurrent(identity, "expired" | "forbidden")` retires only the still-current generation **and** revision.
+- `subscribeInvalidation(listener)` synchronously lets P5-06 clear protected data/cursors and abort supported requests on lifecycle retirement. References are invalid before observers run; one throwing observer does not prevent other observers or cleanup. Unsubscribe when the consumer is retired.
+
+No raw ID/refresh token leaves the adapter. These capabilities retain no copied access-token string and become unusable after retirement, refresh or expiry. A token string already copied by a caller **cannot** be physically revoked; memory-only storage does not prevent active XSS or guarantee zeroization.
+
+P5-06 owns response-driven first-401 handling, at most one protected GET replay, conditional second-401 invalidation, backend-derived 403 policy, excluded refresh triggers, request cancellation, protected records and pagination. None is wired here. The generic API client/public registration remain unchanged.
+
+### Document lifecycle and logout
+
+Hook unmount, client navigation and ordinary visibility changes preserve the session. `pagehide` invalidates the document runtime; persisted `pageshow` invalidates defensively so BFCache cannot revive retained credentials. Listeners are registered once per runtime, not per hook subscription; unmount never calls `destroy()`. That method is for document/test teardown only. A new document starts unauthenticated; no persistence, cross-tab messages or server session singleton exists.
+
+Logout synchronously retires the generation/operation/flight, clears private references and timers, disposes the attempt, settles pending callers, invokes the protected-data invalidation boundary and publishes unauthenticated state. It performs no remote sign-out or revocation. Browser lifecycle events are **not guaranteed** on every OS/browser termination. jsdom subscription/event tests do not prove real-browser navigation, reload, independent tabs or BFCache behavior; those remain later-checkpoint acceptance work.
+
+## Cognito adapter
 
 `createCognitoAttempt()` owns one pool, user, disposable cache, challenge and session. Importing the module does not load the SDK. `signIn()` checks the browser and configuration before a lazy SDK import; disposal while loading prevents object construction. No public route imports this adapter yet.
 
-Only the future **private runtime** may consume `PrivateAuthSession`. It is a revocable class-backed handle, not a React snapshot, server prop, public DTO or diagnostic object. Enumeration exposes no credentials and JSON serialization is redacted. Read the access token only for the protected API; never log the result. ID/refresh credentials remain in the private SDK session. Renewal/disposal invalidates old handles.
+Only the **private runtime** may consume `PrivateAuthSession`. It is a revocable class-backed handle, not a React snapshot, server prop, public DTO or diagnostic object. Enumeration exposes no credentials and JSON serialization is redacted. Read the access token only for the protected API; never log the result. ID/refresh credentials remain in the private SDK session. Renewal/disposal invalidates old handles.
 
 The SDK resolves the canonical username during SRP. The original user and its explicit memory cache are retained for challenge completion and refresh; no user is reconstructed from the entered email. No implicit restoration, `getSession()`, remote logout or application retry loop is used.
 
@@ -18,7 +78,7 @@ Local input validation sends no request and allows correction of the same challe
 
 Clock drift is **local epoch seconds minus the earlier access/ID issuance time**, per SDK 6.3.22. Positive drift means local time is ahead. Remaining access validity is `accessExpiresAt - (Date.now() / 1000 - clockDrift)`. The public runtime method `getClockDrift()` is narrowly feature-checked because the SDK declarations omit it. Local claim decoding/shape checks do not verify JWT signatures; exact `teachers` membership is only an untrusted UX hint. ID-token expiration is not the API renewal authority.
 
-The adapter rejects overlapping operations; it does not coalesce refreshes. P5-05.3 owns single-flight orchestration, deadlines, the 60-second safety window, session generations, token revisions and replay policy. **On a deadline or abandoned in-flight operation, synchronously dispose the entire attempt. Never reuse its SDK user or storage.** Late SDK writes happen before callbacks; an ignored callback alone is insufficient. Disposed storage ignores writes, old handles are revoked, and pending operations resolve with a sanitized disposed outcome. Continuing authentication then requires a new isolated attempt. Runtime generation/revision checks must still reject obsolete results already delivered before disposal.
+The adapter rejects overlapping operations; it does not coalesce refreshes. P5-05.3 supplies single-flight orchestration, deadlines, the 60-second safety window, session generations and token revisions; P5-06 owns protected HTTP replay policy. **On a deadline or abandoned in-flight operation, synchronously dispose the entire attempt. Never reuse its SDK user or storage.** Late SDK writes happen before callbacks; an ignored callback alone is insufficient. Disposed storage ignores writes, old handles are revoked, and pending operations resolve with a sanitized disposed outcome. Continuing authentication then requires a new isolated attempt. Runtime generation/revision checks must still reject obsolete results already delivered before disposal.
 
 Disposal is local: it does not cancel unsupported SDK transports, revoke JWTs, undo remote side effects or guarantee physical JavaScript memory zeroization.
 
@@ -27,3 +87,5 @@ Disposal is local: it does not cancel unsupported SDK transports, revoke JWTs, u
 ADR-009 requires the deployed pool to retain **Don't remember**, with a P5-09 release verification gate. Application code calls no device APIs and persists no device metadata. The SDK can nevertheless issue device authentication/confirmation requests before callbacks if Cognito supplies device challenges/metadata. The dated ADR accepts that limitation; the adapter does not intercept production transport or override SDK methods. An exposed device-confirmation callback fails safely, but already-issued SDK requests cannot be undone.
 
 Offline tests separate mock-only adapter behavior, real SDK/transport behavior and explicitly named device diagnostics. None establishes live Cognito or production-browser compatibility.
+
+Runtime verification also separates controlled adapter/clock race tests, lazy-facade/server tests, React SSR/hydration/Strict Mode tests and `auth-runtime.sdk.test.ts`. The latter runs the installed SDK's real SRP/challenge/refresh methods against explicit synthetic transport fixtures, including delayed refresh cache writes after timeout/logout while a new session stays current. All authentication suites block unmatched live requests and persistent-storage access. Existing adapter and device-diagnostic suites remain intact.
