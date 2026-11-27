@@ -49,7 +49,16 @@ pnpm dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-No environment variables are required for v1. `.env.example` documents this; copy it to `.env.local` only if you add local overrides later.
+No environment variables are required for the playground. The public, non-secret configuration for the API integration is documented in `.env.example`:
+
+| Variable                           | Purpose                                |
+| ---------------------------------- | -------------------------------------- |
+| `NEXT_PUBLIC_API_BASE_URL`         | Base URL of the StructLab HTTP API     |
+| `NEXT_PUBLIC_COGNITO_REGION`       | Cognito region for teacher sign-in     |
+| `NEXT_PUBLIC_COGNITO_USER_POOL_ID` | Cognito user pool for teacher sign-in  |
+| `NEXT_PUBLIC_COGNITO_CLIENT_ID`    | Cognito app client for teacher sign-in |
+
+`NEXT_PUBLIC_*` values are inlined at build time and are not secrets. Copy `.env.example` to `.env.local` (gitignored) for local overrides. The typed client foundation in `src/lib/api/` is not wired into any UI yet; sign-in, registration screens, and the admin student list are not implemented.
 
 Playwright browsers are not installed by `pnpm install`. Install them once before running end-to-end tests:
 
