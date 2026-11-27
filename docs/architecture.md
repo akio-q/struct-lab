@@ -82,6 +82,10 @@ The stepper moves through frames. This gives one consistent model for:
 
 When an operation runs from an earlier frame, future frames are discarded before the new frames are appended.
 
+## Teacher sign-in boundary (P5-05.4)
+
+`/login` adds a public static server page with route metadata and a small client authentication flow. Its server/hydration shell contains no credential form; browser-only configuration validation and the existing sanitized `useAuth()` hook enable the form after hydration. Authentication is not initialized by the root layout, playground or registration. Transient form inputs never enter server props/RSC, URLs or persistent application storage. Client navigation preserves the private document session; reload clears it. Login UI does not authorize teacher access, fetch protected records or redirect to a protected route. See [the authentication boundary](../src/lib/auth/README.md) for lifecycle, recovery and test contracts. Protected listing and HTTP replay remain P5-06 work.
+
 ## Planned folder structure
 
 ```text

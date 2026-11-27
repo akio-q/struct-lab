@@ -1,9 +1,12 @@
 import { defineConfig, devices } from "@playwright/test"
+import { resolve } from "node:path"
+import { pathToFileURL } from "node:url"
 
 const baseURL = "http://localhost:3000"
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  testIgnore: "**/*.production.spec.ts",
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
@@ -31,9 +34,11 @@ export default defineConfig({
       // requests with page.route(). This guarantees the suite never needs a
       // committed env file. The automatic fixture blocks unexpected requests.
       NEXT_PUBLIC_API_BASE_URL: baseURL,
-      NEXT_PUBLIC_COGNITO_REGION: "",
-      NEXT_PUBLIC_COGNITO_USER_POOL_ID: "",
-      NEXT_PUBLIC_COGNITO_CLIENT_ID: "",
+      // Explicitly synthetic: never inherit the developer's .env.local identifiers.
+      NEXT_PUBLIC_COGNITO_REGION: "eu-north-1",
+      NEXT_PUBLIC_COGNITO_USER_POOL_ID: "eu-north-1_TEST123",
+      NEXT_PUBLIC_COGNITO_CLIENT_ID: "syntheticClient123",
+      NODE_OPTIONS: `--import=${pathToFileURL(resolve("tests/e2e/server-network-guard.mjs")).href}`,
     },
   },
 })
