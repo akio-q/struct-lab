@@ -159,7 +159,7 @@ The selected SDK supplies the required SRP and new-password flows and permits ex
 - Client navigation preserves the session; hard reload clears it. Full-document departure and BFCache restoration must not restore obsolete authentication or protected data. Separate tabs have independent sessions. Public routes must remain usable without initializing authentication.
 - Supply explicit disposable memory storage to both `CognitoUserPool` and each manually constructed `CognitoUser`. Each attempt owns isolated SDK instances and storage; preserve the SDK's canonical username privately. Disposed storage is cleared, rejects or ignores late writes, and is never reused. Ignoring stale callbacks alone is insufficient because the SDK can write its cache before invoking the callback.
 - Guard operations with session generations, operation identity, and token revisions. Invalidation or application timeout retires the operation; obsolete callbacks and internal storage writes cannot publish credentials or restore a session. Late completion must not clear or overwrite a newer attempt.
-- Represent unauthenticated, signing-in, `NEW_PASSWORD_REQUIRED`, authenticated, refreshing, forbidden, recoverable authentication failure, expired, and immediate-local-logout transitions. For `NEW_PASSWORD_REQUIRED`, collect missing required attributes without modifying already-valued required attributes. Unsupported MFA, password-reset-required, and unexpected challenges fail safely without speculative authentication calls. Use generic errors that expose neither account existence nor raw SDK messages or sensitive attributes.
+- Represent unauthenticated, signing-in, `NEW_PASSWORD_REQUIRED`, authenticated, refreshing, forbidden, recoverable authentication failure, expired, and immediate-local-logout transitions. For `NEW_PASSWORD_REQUIRED`, collect missing required attributes without modifying already-valued required attributes. Unsupported MFA, password-reset-required, and unexpected challenges exposed through application callbacks fail safely without application-initiated speculative authentication calls. SDK-managed device requests are subject to the dated device-tracking clarification below. Use generic errors that expose neither account existence nor raw SDK messages or sensitive attributes.
 - Logout immediately invalidates the generation; clears access, ID, and refresh tokens; disposes SDK storage; clears challenges and SDK references, student records, and pagination; and aborts pending protected API requests where supported. Stale sign-in, refresh, and listing completions cannot restore authentication or protected data. SDK work that cannot be cancelled remains isolated until completion.
 - Public `POST /students` remains independent of Cognito, sends `{ fullName, group }`, and contains no Authorization header. Public health calls also remain unauthenticated. Existing registration and playground behavior must not change.
 
@@ -199,7 +199,7 @@ All items remain pending; design approval is not evidence of implementation veri
 - Test SSR, hydration, client navigation, reload, tab isolation, full-document departure, and BFCache restoration. Run public registration and playground regression tests, a no-env production build, and production bundle-impact measurement.
 - Add mocked Cognito transport tests. The browser network guard must distinguish application navigation to `/admin/students` from protected API traffic. Automated tests must block every unmatched Cognito and deployed AWS request, not allow live fallback.
 - Perform live authentication verification only under separate approval, with synthetic-only accounts/data. Do not create, reset, disable, or modify any Cognito user for `NEW_PASSWORD_REQUIRED` testing without separate explicit operator approval.
-- Verify localhost error behavior in P5-08. Complete gateway-generated error-response CORS verification and separately approved production HTTPS origin configuration in P5-09. No AWS configuration change is authorized by this ADR alone.
+- Verify localhost error behavior in P5-08. Complete gateway-generated error-response CORS verification and separately approved production HTTPS origin configuration in P5-09. P5-09 deployment acceptance also requires verification that the actual deployed User Pool has device tracking disabled, as specified below; enabled or unverifiable tracking blocks acceptance pending resolution through separate operator approval. No AWS configuration change is authorized by this ADR alone.
 
 Historical baseline only, not new P5-04.3 verification: Vitest 522/522 PASS; Playwright 30/30 PASS; lint, typecheck, formatting, production build, and no-env production build PASS.
 
@@ -213,3 +213,40 @@ P5-05/P5-06 implement and verify this design; P5-07 revisits minimatch; P5-08/P5
 - [Minimatch advisory](https://github.com/advisories/GHSA-g3hv-75wg-m249).
 - [AWS challenge completion requirements](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_RespondToAuthChallenge.html) and [token revocation semantics](https://docs.aws.amazon.com/cognito/latest/developerguide/token-revocation.html).
 - Pinned backend [README](https://github.com/akio-q/struct-lab-backend/blob/ede047e8d2a2f188e5057e62ac0620dfb29c34b9/README.md), [frontend integration contract](https://github.com/akio-q/struct-lab-backend/blob/ede047e8d2a2f188e5057e62ac0620dfb29c34b9/docs/frontend-integration.md), and [manual deployment](https://github.com/akio-q/struct-lab-backend/blob/ede047e8d2a2f188e5057e62ac0620dfb29c34b9/docs/manual-deployment.md), especially lines 193–250, 431–441, 548–571, 628–643, and 710–724. Deployed settings must be distinguished from CDK reference defaults.
+
+### P5-05.2b clarification: Device tracking — 2026-11-27
+
+**Approval and implementation status**
+
+The operator explicitly approved all five clarifications below on 2026-11-27. They supplement ADR-009, which remains Accepted, without replacing or reopening its original seven decisions. P5-05.1 is complete, committed, and pushed. P5-05.2 stopped before adapter implementation; P5-05.2a completed manual device-tracking verification. This clarification resolves that device-policy blocker at the architecture-decision level only. The Cognito adapter remains pending; browser compatibility is not verified; runtime lifecycle and race-condition acceptance remain pending. P5-05.2b does not implement authentication or authorize AWS configuration changes.
+
+**Approved clarifications**
+
+1. **Device tracking remains disabled:** StructLab v1 requires the deployed Cognito User Pool to retain **Don't remember** device tracking. Remembered-device functionality is outside v1 scope. The absence of device-related SDK operations during ordinary authentication depends on this deployment configuration, not an unconditional adapter guarantee.
+2. **No application-initiated device operations:** Application code must not explicitly initiate device authentication, device registration or confirmation, device remembering, or device-status modification. Do not add device-management UI or another device-related authentication flow. Do not persist device credentials or metadata; all existing strict memory-only and per-attempt disposable-storage requirements continue to apply.
+3. **Accepted SDK limitation:** The selected SDK can automatically initiate device requests before application callbacks when Cognito returns the corresponding challenge or metadata. No supported SDK API capable of intercepting or disabling those internal paths was identified. This limitation is explicitly accepted for v1 under the manually verified disabled-device-tracking configuration. It is not permission to enable tracking or deliberately initiate device operations. The adapter must not claim unconditional prevention of SDK-managed device requests. Do not use unsupported SDK monkey-patching, private-method overrides, global production transport interception, or custom SRP cryptography. Unsupported challenges exposed through application callbacks must still fail safely. Disposing memory storage or rejecting callbacks cannot undo requests already issued or guarantee prevention of remote device-related side effects.
+4. **P5-09 deployment gate:** Before release, verify that the **actual deployed User Pool has device tracking disabled**. CDK reference defaults or source code alone are not evidence of deployed state. If tracking is enabled or its state cannot be verified, deployment acceptance remains blocked until the discrepancy is resolved through separate operator approval. The earlier manual observation does not remove this release gate.
+5. **Future security review:** Any proposal to enable device tracking requires separate explicit operator approval, a new authentication/security review, and reassessment of SDK-managed device operations and session/device-credential isolation. This clarification grants no approval for future AWS configuration changes.
+
+**Historical SDK diagnostic evidence — P5-05.2**
+
+The actual installed `amazon-cognito-identity-js@6.3.22` implementation was exercised with synthetic fixtures and mocked transport. Two of two scenarios reproduced device requests before any application callback:
+
+- `USER_SRP_AUTH` → `PASSWORD_VERIFIER` → `DEVICE_SRP_AUTH` (an additional `RespondToAuthChallenge`).
+- `USER_SRP_AUTH` → `PASSWORD_VERIFIER` → `ConfirmDevice` (after `NewDeviceMetadata`, before `onSuccess`).
+
+Both reported zero callbacks before the device request, zero unmatched network requests, and zero persistent-storage accesses. Real networking was blocked; SDK authentication methods were not mocked. These are historical P5-05.2 diagnostic results, not tests rerun in P5-05.2b, adapter acceptance, or proof of browser compatibility.
+
+Installed-package evidence, relative to `node_modules/amazon-cognito-identity-js/`: `src/CognitoUser.js:499–502` dispatches device authentication; `650–676` sends the device response; `511–562` confirms a new device before `onSuccess`. No supported interception/disabling control was identified in `index.d.ts:52–76,426–445` or `src/CognitoUserPool.js:28–60`.
+
+**Manual deployment evidence — P5-05.2a, 2026-11-27**
+
+The operator reported inspecting AWS Management Console, supplying a Console screenshot and explicitly confirming the inspected pool identity: region `eu-north-1`, User Pool `eu-north-1_5v0nXILuU`. Observed settings were:
+
+- Device tracking / Remember user devices: **Don't remember**.
+- MFA enforcement: **No MFA**.
+- Session tracking: **Disabled**.
+- Passwordless status: **Inactive**.
+- Available authentication choice: **Password**.
+
+This records operator-provided manual evidence, not independent AWS CLI verification or a fresh API inspection by the agent. No AWS configuration was modified. The observation is dated and specific to that pool; it does not establish that configuration cannot drift or that SDK-managed device requests are universally prevented.
