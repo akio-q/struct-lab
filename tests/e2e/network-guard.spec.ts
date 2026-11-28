@@ -37,9 +37,17 @@ function classificationLabel(page: Page, baseURL: string, pathname: string): str
 }
 
 async function pushToProtectedRoute(page: Page) {
-  await page.evaluate((href) => {
-    ;(window as NextWindow).next?.router?.push(href)
-  }, PROTECTED_ADMIN_PATHNAME)
+  await expect
+    .poll(
+      async () => {
+        await page.evaluate((href) => {
+          ;(window as NextWindow).next?.router?.push(href)
+        }, PROTECTED_ADMIN_PATHNAME)
+        return new URL(page.url()).pathname
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(PROTECTED_ADMIN_PATHNAME)
 }
 
 test("real document navigation to the protected pathname is application traffic", async ({
@@ -50,10 +58,11 @@ test("real document navigation to the protected pathname is application traffic"
 
   const response = await page.goto(PROTECTED_ADMIN_PATHNAME)
 
-  // The application route intentionally does not exist in P5-06.1b. A real
-  // document navigation still exercises the exact pathname envelope.
-  expect(response?.status()).toBe(404)
+  // The application route exists as of P5-06.4; a real document navigation
+  // exercises the exact pathname envelope.
+  expect(response?.status()).toBe(200)
   await expect(page).toHaveURL(new RegExp(`${PROTECTED_ADMIN_PATHNAME}$`))
+  await expect(page.getByRole("heading", { level: 1, name: "Students" })).toBeVisible()
   expect(observed).toContain("document:application:document")
 })
 

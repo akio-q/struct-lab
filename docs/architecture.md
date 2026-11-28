@@ -84,7 +84,7 @@ When an operation runs from an earlier frame, future frames are discarded before
 
 ## Teacher sign-in boundary (P5-05)
 
-P5-05 is **COMPLETE WITH APPROVED VERIFICATION DEFERRALS**. See the authoritative [acceptance record](p5-05-acceptance.md) for offline evidence, independent review, operator live sign-in acceptance and remaining release gates. P5-06 protected HTTP integration is pending; this status does not authorize production release.
+P5-05 is **COMPLETE WITH APPROVED VERIFICATION DEFERRALS**. See the authoritative [acceptance record](p5-05-acceptance.md) for offline evidence, independent review, operator live sign-in acceptance and remaining release gates. P5-06.1–P5-06.4 protected HTTP integration and the admin listing UI are implemented; live teacher authorization and the independent audit remain P5-06.6/P5-06.5. This status does not authorize production release.
 
 `/login` adds a public static server page with route metadata and a small client authentication flow. Its server/hydration shell contains no credential form; browser-only configuration validation and the existing sanitized `useAuth()` hook enable the form after hydration. Authentication is not initialized by the root layout, playground or registration. Transient form inputs never enter server props/RSC, URLs or persistent application storage. Client navigation preserves the private document session; reload clears it. Login UI does not authorize teacher access, fetch protected records or redirect to a protected route. See [the authentication boundary](../src/lib/auth/README.md) for lifecycle, recovery and test contracts. Protected listing and HTTP replay remain P5-06 work.
 
@@ -105,9 +105,24 @@ view snapshots and stable void actions using `useSyncExternalStore`; a post-hydr
 owns the one-shot initial load. Runtime invalidation clears data synchronously before old transport
 abort, and publication tickets are validated immediately before synchronous store commits.
 The [P5-06.4 consumer contract](../src/lib/students/README.md) documents Strict Mode ownership,
-explicit recovery, render gating, duplicate-ID row keys and pagination. No admin page/UI or login
-navigation change is implemented; actual admin-route integration and live authorization/refresh
-remain pending. The auth runtime, authenticated adapter and generic transport are unchanged.
+explicit recovery, render gating, duplicate-ID row keys and pagination. The auth runtime,
+authenticated adapter and generic transport are unchanged.
+
+## Protected student listing UI (P5-06.4)
+
+`/admin/students` is a static, account-independent server shell with neutral metadata; it never
+receives records, cursors, tickets or private runtime state. One hydrated client subtree owns the
+single `useStudentListing()` controller and subscribes to sanitized `useAuth()` only for local
+sign-out. No effect generates requests: `idle` plus usable authentication offers an explicit
+**Load Students** action, while activation owns only the guarded one-shot initial attempt. Rows,
+loaded-count and pagination render only for `ready`, `loading-more`, `empty`, `empty-more` and
+`error`; renewal, recovery, forbidden, expired and unauthenticated states suppress all protected
+content. The login panel exposes a fixed **View Students** link for every authenticated session,
+regardless of `teacherHint`; the backend alone authorizes the listing. A forbidden session offers
+immediate local sign-out followed by the normal `/login` sign-in path. The table is a focusable,
+labelled scroll region with scoped headers, escaped text, `Intl` dates, polite status updates and
+reduced-motion-safe loading indicators. Document, RSC and production prefetch traffic stay
+application requests; only same-origin API-shaped requests reach the protected endpoint.
 
 ## Planned folder structure
 

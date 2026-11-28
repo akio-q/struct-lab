@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useSyncExternalStore } from "react"
 import { AuthLink as Link } from "@/components/auth/auth-link"
-import { CheckCircle2, Loader2, LogOut, RefreshCw } from "lucide-react"
+import { CheckCircle2, Loader2, LogOut, RefreshCw, Users } from "lucide-react"
 import { LoginForm } from "@/components/auth/login-form"
 import { NewPasswordForm } from "@/components/auth/new-password-form"
 import { Button } from "@/components/ui/button"
@@ -159,8 +159,8 @@ function AuthPanel() {
                 <>
                   <CheckCircle2 aria-hidden="true" className="size-6 text-success" />
                   <p>
-                    You’re signed in on this browser tab. You can return to the playground or sign
-                    out.
+                    You’re signed in on this browser tab. You can request the student listing,
+                    return to the playground, or sign out. The service checks listing access.
                   </p>
                 </>
               ) : snapshot.status === "signing-in" || snapshot.status === "refreshing" ? (
@@ -188,9 +188,17 @@ function AuthPanel() {
               </Button>
             ) : null}
             {snapshot.status === "authenticated" ? (
-              <Button asChild className="h-11 w-full">
-                <Link href="/">Back to playground</Link>
-              </Button>
+              <>
+                <Button asChild className="h-11 w-full">
+                  <Link href="/admin/students">
+                    <Users aria-hidden="true" />
+                    View Students
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" className="h-11 w-full">
+                  <Link href="/">Back to playground</Link>
+                </Button>
+              </>
             ) : null}
             <Button type="button" variant="outline" onClick={logout} className="h-11 w-full">
               <LogOut aria-hidden="true" />

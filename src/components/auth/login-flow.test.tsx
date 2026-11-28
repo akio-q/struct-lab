@@ -269,6 +269,10 @@ describe("teacher sign-in", () => {
       boundary.snapshot = { status: "authenticated", teacherHint }
       render(<LoginFlow />)
       expect(screen.getByRole("heading", { name: "Signed In" })).toBeVisible()
+      expect(screen.getByRole("link", { name: "View Students" })).toHaveAttribute(
+        "href",
+        "/admin/students",
+      )
       expect(screen.getByRole("link", { name: "Back to playground" })).toHaveAttribute("href", "/")
       expect(document.body.textContent?.includes(SYNTHETIC_EMAIL)).toBe(false)
       expect(

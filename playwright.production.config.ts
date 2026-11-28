@@ -12,7 +12,7 @@ const guard = `--import=${pathToFileURL(resolve("tests/e2e/server-network-guard.
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  testMatch: "**/auth.production.spec.ts",
+  testMatch: ["**/auth.production.spec.ts", "**/admin-students.production.spec.ts"],
   fullyParallel: false,
   workers: 1,
   forbidOnly: Boolean(process.env.CI),

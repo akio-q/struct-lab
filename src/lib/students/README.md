@@ -7,8 +7,9 @@ controller never calls the token-taking transport or acquires/reads credentials.
 authorizes listing; `teacherHint` is never consulted.
 
 The backend contract is pinned to `ede047e8d2a2f188e5057e62ac0620dfb29c34b9`,
-`docs/frontend-integration.md`. This checkpoint adds no admin route/UI, login-navigation change,
-search, sorting, export, editing, deletion, authentication flow, dependency or persistence.
+`docs/frontend-integration.md`. P5-06.4 adds the protected `/admin/students` route/UI and the
+authenticated **View Students** navigation. It adds no search, sorting, export, editing, deletion,
+authentication flow, dependency or persistence.
 
 ## Ownership and initial-load policy
 
@@ -148,7 +149,8 @@ refresh loop, token-expiry algorithm or authentication deadline is introduced.
    one guarded initial attempt; later retries/restarts/recovery are explicit actions.
 6. Apply accessible table/heading semantics, labelled controls, polite async status announcements,
    visible keyboard focus, long-text handling and reduced-motion behavior in the later UI review.
-   Actual `/admin/students` navigation/RSC/API integration still requires P5-06.4/P5-06.5 execution.
+   P5-06.4 implements this route, its RSC/prefetch-safe neutral shell and its synthetic browser
+   integration; live teacher authorization/refresh and the independent audit remain later gates.
 
 ## Verification and unresolved gates
 
@@ -158,9 +160,9 @@ publication gaps, reentrant expiration, cursor forwarding, logout/renewal/replay
 SSR/hydration, listener cleanup and fail-closed persistent-storage/network guards. They are not live
 authorization, Cognito renewal, actual BFCache or deployed CORS evidence.
 
-Live teacher authorization/refresh remain P5-06; actual admin integration P5-06.4/P5-06.5;
-browser redirect limitation comparison P5-06.5; live `NEW_PASSWORD_REQUIRED` and actual BFCache
-(mandatory release gate) P5-08; minimatch and array reduced-motion hydration warning P5-07;
-gateway CORS P5-08/P5-09; Vercel Node 24 and deployed device tracking P5-09. AWS remains Free Plan.
+Live teacher authorization/refresh → **P5-06.6**; independent audit and browser redirect comparison →
+**P5-06.5**; live `NEW_PASSWORD_REQUIRED` and actual BFCache (mandatory release gate) → **P5-08**;
+minimatch and array reduced-motion hydration warning → **P5-07**; gateway CORS → **P5-08/P5-09**;
+Vercel Node 24 and deployed device tracking → **P5-09**. AWS remains Free Plan.
 Production release is not authorized. Memory-only clearing does not prevent active XSS, guarantee
 physical zeroization or browser-frame erasure, cancel all SDK transport, or remotely revoke JWTs.
