@@ -88,6 +88,15 @@ P5-05 is **COMPLETE WITH APPROVED VERIFICATION DEFERRALS**. See the authoritativ
 
 `/login` adds a public static server page with route metadata and a small client authentication flow. Its server/hydration shell contains no credential form; browser-only configuration validation and the existing sanitized `useAuth()` hook enable the form after hydration. Authentication is not initialized by the root layout, playground or registration. Transient form inputs never enter server props/RSC, URLs or persistent application storage. Client navigation preserves the private document session; reload clears it. Login UI does not authorize teacher access, fetch protected records or redirect to a protected route. See [the authentication boundary](../src/lib/auth/README.md) for lifecycle, recovery and test contracts. Protected listing and HTTP replay remain P5-06 work.
 
+## Internal protected listing boundary (P5-06.2)
+
+`src/lib/api/authenticated-students.ts` connects private runtime credential capabilities to the
+existing single-request `listStudents` transport. Browser-only execution, bounded 401 replay,
+conditional authorization invalidation, cancellation/deadline guards and opaque publication
+tickets stay outside React and the generic client. See the [internal adapter contract](../src/lib/api/README.md)
+for P5-06.3's mandatory synchronous publication check and data-clearing obligations. No listing
+controller, hook, `/admin/students` page or login-navigation change is implemented in this checkpoint.
+
 ## Planned folder structure
 
 ```text

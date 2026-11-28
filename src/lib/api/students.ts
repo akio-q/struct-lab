@@ -23,6 +23,22 @@ export interface ListStudentsOptions extends ApiCallOptions {
   readonly cursor?: string
 }
 
+/** Shared preflight for the internal authenticated adapter; cursor stays opaque. */
+export function validateListStudentsOptions({ limit, cursor }: ListStudentsOptions): void {
+  if (
+    limit !== undefined &&
+    (!Number.isInteger(limit) || limit < MIN_STUDENTS_PAGE_SIZE || limit > MAX_STUDENTS_PAGE_SIZE)
+  ) {
+    throw validationError(
+      `limit must be an integer between ${MIN_STUDENTS_PAGE_SIZE} and ${MAX_STUDENTS_PAGE_SIZE}.`,
+    )
+  }
+
+  if (cursor !== undefined && typeof cursor !== "string") {
+    throw validationError("cursor must be an opaque string.")
+  }
+}
+
 /** Public availability check. `GET /health` expects `200`. */
 export async function getHealth(options: ApiCallOptions = {}): Promise<HealthResponse> {
   const body = await apiRequest<unknown>("/health", {
@@ -78,19 +94,7 @@ export async function listStudents(
   }
 
   const { limit, cursor } = options
-
-  if (
-    limit !== undefined &&
-    (!Number.isInteger(limit) || limit < MIN_STUDENTS_PAGE_SIZE || limit > MAX_STUDENTS_PAGE_SIZE)
-  ) {
-    throw validationError(
-      `limit must be an integer between ${MIN_STUDENTS_PAGE_SIZE} and ${MAX_STUDENTS_PAGE_SIZE}.`,
-    )
-  }
-
-  if (cursor !== undefined && typeof cursor !== "string") {
-    throw validationError("cursor must be an opaque string.")
-  }
+  validateListStudentsOptions({ limit, cursor })
 
   const query = new URLSearchParams()
 
