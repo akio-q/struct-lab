@@ -562,7 +562,19 @@ git tag -a v1.0.0 -m "StructLab v1.0.0"
 git push origin main --tags
 ```
 
-## Deferred
+## Backend integration checkpoints (post-v1.0.0)
+
+The historical release plan above remains unchanged. Current authentication evidence and the detailed remaining gates live in the authoritative [P5-05 acceptance record](p5-05-acceptance.md).
+
+- [x] **P5-05 — COMPLETE WITH APPROVED VERIFICATION DEFERRALS** (2026-11-28): authentication implementation, independent review and currently authorized manual acceptance. Not production release authorization.
+- [ ] **P5-06 — Protected Student Listing** (next): F-02 navigation/API classification, credential integration, pagination, bounded first-401 GET replay, backend authorization and live token refresh.
+- [ ] **P5-07 — Navigation and security hardening**: minimatch advisory and array-canvas reduced-motion hydration warning.
+- [ ] **P5-08 — End-to-end verification**: actual BFCache (mandatory unresolved release gate), live password challenge subject to separate account-change approval, remaining browsers and gateway error CORS.
+- [ ] **P5-09 — Frontend deployment**: actual Vercel Node 24 runtime, approved production HTTPS origin/CORS, deployed device-tracking gate, environment documentation and final release verification.
+
+The operator approved BFCache/password-challenge deferral to P5-08 and live-refresh deferral to P5-06 on 2026-11-28; none is marked passed. Updated Node 24 GitHub Actions execution remains unverified. SDK support ends 2027-03-01; continued-operation migration target is 2027-02-15, owner unassigned.
+
+## Original v1 deferred scope (historical)
 
 - User accounts
 - Saved custom structures

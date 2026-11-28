@@ -1,19 +1,19 @@
 # Deployment
 
-StructLab is a single-route Next.js App Router application. `/` is prerendered as static content, so a deployment only needs a Next.js build and no runtime services, database, or secrets.
+StructLab is a Next.js App Router application with a public playground, registration and teacher sign-in. `/` is prerendered and works without AWS integration configuration. Functional registration and Cognito sign-in require their corresponding public configuration; the separately deployed backend provides API services. No frontend AWS credentials or Cognito client secret belong in the configuration.
 
 ## Target
 
-Vercel is the reference host. The repository contains no `vercel.json`; the defaults below are all the configuration the project needs.
+Vercel is the reference host. The repository contains no `vercel.json`. The defaults below describe the frontend build; production integration environment setup and acceptance remain P5-09 work. The [P5-05 acceptance record](p5-05-acceptance.md) tracks mandatory pending release gates; authentication closeout does not authorize production release.
 
-| Setting         | Value                            |
-| --------------- | -------------------------------- |
-| Framework       | Next.js                          |
-| Install command | `pnpm install --frozen-lockfile` |
-| Build command   | `pnpm build`                     |
-| Output          | Next.js default (`.next`)        |
-| Node.js         | 24.x                             |
-| Environment     | none for v1                      |
+| Setting         | Value                               |
+| --------------- | ----------------------------------- |
+| Framework       | Next.js                             |
+| Install command | `pnpm install --frozen-lockfile`    |
+| Build command   | `pnpm build`                        |
+| Output          | Next.js default (`.next`)           |
+| Node.js         | 24.x                                |
+| Environment     | public integration values as needed |
 
 `package.json` pins `packageManager` to `pnpm@11.14.0`, so Corepack resolves the same pnpm version locally, in CI, and on Vercel.
 
@@ -29,16 +29,16 @@ Per [ADR-010](decisions.md#adr-010-frontend-nodejs-24-runtime-standardization), 
 4. Confirm **Root Directory** is the repository root.
 5. Expand **Build & Output Settings** and set the install command to `pnpm install --frozen-lockfile` and the build command to `pnpm build`.
 6. Confirm **Node.js Version** is 24.x for future frontend deployments.
-7. Do not add environment variables. `.env.example` documents that v1 needs none.
-8. Deploy.
+7. During separately approved P5-09 setup, configure the required public integration values from `.env.example` for the intended environments; a playground-only build needs none.
+8. Deploy only after the applicable approvals and release gates are satisfied.
 
 Vercel creates a production deployment from `main` and a preview deployment for every other branch and pull request.
 
 ## Environment variables
 
-None are required. If a local-only override is ever needed, copy `.env.example` to `.env.local`; that file is gitignored and must not be committed.
+The public playground requires no AWS integration configuration. Registration requires `NEXT_PUBLIC_API_BASE_URL`; teacher sign-in requires `NEXT_PUBLIC_COGNITO_REGION`, `NEXT_PUBLIC_COGNITO_USER_POOL_ID` and `NEXT_PUBLIC_COGNITO_CLIENT_ID`. These are public build-time values, not secrets; never supply a client secret. For local overrides, copy `.env.example` to `.env.local`; that file is gitignored and must not be committed.
 
-When a variable becomes necessary, add it in **Project → Settings → Environment Variables** for the relevant environments (Production, Preview, Development) and document it in this file and in `.env.example`.
+Production configuration in **Project → Settings → Environment Variables** for the relevant environments (Production, Preview, Development) remains P5-09 work, together with actual Vercel Node 24 runtime verification, production HTTPS origin/CORS approval, gateway error CORS, deployed Cognito device-tracking verification and final release acceptance. No Vercel or AWS settings are changed by this documentation checkpoint.
 
 ## Continuous integration and deployment
 

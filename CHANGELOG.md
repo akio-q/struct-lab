@@ -4,6 +4,18 @@ All notable changes to StructLab are documented here. This project uses [Semanti
 
 ## [Unreleased]
 
+### Added
+
+- Browser-only teacher Cognito SRP sign-in at `/login`, memory-only per-document sessions, local logout and `NEW_PASSWORD_REQUIRED` support. Protected student listing and HTTP 401 replay remain P5-06 work.
+
+### Documentation
+
+- [P5-05 acceptance and handoff](docs/p5-05-acceptance.md): COMPLETE WITH APPROVED VERIFICATION DEFERRALS, prior offline verification, independent PASS WITH LIMITATIONS review, operator live sign-in acceptance and mandatory pending release gates. This is not production release authorization.
+
+### Tooling
+
+- Frontend Node.js 24.x standardization under ADR-010; pnpm remains 11.14.0 and backend Lambda remains `nodejs22.x`.
+
 ## [1.0.0] - 2026-11-09
 
 First release: five data structures in one interactive canvas.

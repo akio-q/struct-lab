@@ -82,7 +82,9 @@ The stepper moves through frames. This gives one consistent model for:
 
 When an operation runs from an earlier frame, future frames are discarded before the new frames are appended.
 
-## Teacher sign-in boundary (P5-05.4)
+## Teacher sign-in boundary (P5-05)
+
+P5-05 is **COMPLETE WITH APPROVED VERIFICATION DEFERRALS**. See the authoritative [acceptance record](p5-05-acceptance.md) for offline evidence, independent review, operator live sign-in acceptance and remaining release gates. P5-06 protected HTTP integration is pending; this status does not authorize production release.
 
 `/login` adds a public static server page with route metadata and a small client authentication flow. Its server/hydration shell contains no credential form; browser-only configuration validation and the existing sanitized `useAuth()` hook enable the form after hydration. Authentication is not initialized by the root layout, playground or registration. Transient form inputs never enter server props/RSC, URLs or persistent application storage. Client navigation preserves the private document session; reload clears it. Login UI does not authorize teacher access, fetch protected records or redirect to a protected route. See [the authentication boundary](../src/lib/auth/README.md) for lifecycle, recovery and test contracts. Protected listing and HTTP replay remain P5-06 work.
 
@@ -341,7 +343,7 @@ CI lives in `.github/workflows/ci.yml`. It runs on every pull request targeting 
 
 ## Deployment
 
-The app is designed for Vercel with no environment variables for v1. `/` is prerendered as static content, so no runtime services or secrets are involved.
+The app targets Vercel. The prerendered public playground works without AWS integration configuration. Functional registration requires the public API URL; Cognito sign-in requires its public identifiers. These build-time values are not secrets. Production environment setup and acceptance remain P5-09 work.
 
 - Framework preset: Next.js
 - Install command: `pnpm install --frozen-lockfile`
@@ -349,6 +351,6 @@ The app is designed for Vercel with no environment variables for v1. `/` is prer
 - Node version: 24.x
 - `packageManager` pins pnpm 11.14.0
 
-The supported frontend major is Node.js 24.x across local development, CI and future Vercel deployments; the currently verified local version is 24.18.0. The separate backend AWS Lambda runtime remains `nodejs22.x`. [ADR-010](decisions.md#adr-010-frontend-nodejs-24-runtime-standardization) supersedes the unperformed frontend Node 22 verification checkpoint, not the pending BFCache, live Cognito or P5-09 deployment acceptance work.
+The supported frontend major is Node.js 24.x across local development, CI and future Vercel deployments; the currently verified local version is 24.18.0. The separate backend AWS Lambda runtime remains `nodejs22.x`. [ADR-010](decisions.md#adr-010-frontend-nodejs-24-runtime-standardization) supersedes the unperformed frontend Node 22 verification checkpoint, not pending BFCache, live refresh/password-challenge or P5-09 deployment acceptance. Updated GitHub Actions execution remains unverified.
 
 `main` deploys to production and every other branch produces a preview deployment. CI verifies code quality but never deploys. See [Deployment](deployment.md) for setup, previews, rollback, and troubleshooting.

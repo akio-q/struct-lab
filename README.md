@@ -64,7 +64,7 @@ No environment variables are required for the playground. The public, non-secret
 
 ### Teacher sign-in
 
-Teacher sign-in is implemented at `/login` using browser-only Cognito SRP. The `NEW_PASSWORD_REQUIRED` challenge is supported. Sessions are memory-only: a reload clears authentication, and tokens are not written to persistent browser storage. The admin student list is not implemented yet. Live Cognito acceptance remains pending separate approval; automated tests use synthetic fixtures and do not contact AWS.
+Teacher sign-in is implemented at `/login` using browser-only Cognito SRP. The `NEW_PASSWORD_REQUIRED` challenge is supported. Sessions are memory-only: a reload clears authentication, and tokens are not written to persistent browser storage. P5-05 is **COMPLETE WITH APPROVED VERIFICATION DEFERRALS**; operator-reported live sign-in acceptance passed on 2026-11-28. The admin student list and protected HTTP integration remain P5-06 work. Actual BFCache, live refresh and live password-challenge verification remain pending; production release is not authorized. See the authoritative [P5-05 acceptance record](docs/p5-05-acceptance.md). Automated tests use synthetic fixtures and do not contact AWS.
 
 ### Public student registration & health
 
@@ -160,7 +160,7 @@ Do not commit directly to `main`. Keep feature work on a personal branch and mer
 
 ## Deployment
 
-Vercel hosts the app with no environment variables required for v1.
+The public playground works without AWS integration configuration. Functional registration requires the public API URL, and Cognito sign-in requires the corresponding public Cognito configuration in `.env.example`. Production environment setup and acceptance remain P5-09 work.
 
 - Framework preset: Next.js
 - Install command: `pnpm install --frozen-lockfile`

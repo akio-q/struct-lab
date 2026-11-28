@@ -271,3 +271,11 @@ The previous frontend target was Node.js 22.x, while local development and succe
 One supported frontend major reduces environment divergence between development, CI and deployment. Minor/patch releases must satisfy the locked dependencies' engine constraints; the historical Node 22 dependency constraints remain valid package metadata. Future Node major-version changes require deliberate review and synchronized configuration/documentation rather than following a provider's default automatically.
 
 Source: [Vercel supported Node.js versions](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions), checked 2026-11-28; the provider lists 24.x and manages minor/patch updates within the selected major.
+
+## P5-05.6 acceptance clarification — 2026-11-28
+
+**P5-05 — COMPLETE WITH APPROVED VERIFICATION DEFERRALS.** The authoritative [acceptance record](p5-05-acceptance.md) records completed implementation, prior implementation-agent tests, the independent P5-05.5c PASS WITH LIMITATIONS source review (no independently executed suites), operator live Cognito sign-in acceptance and the P5-06 handoff.
+
+ADR-009's original seven decisions, its device-tracking clarification and ADR-010 above are preserved. Their dated pending statements describe those historical checkpoints, not the current closeout. ADR-009's full P5-05/P5-06 implementation scope remains incomplete: protected listing, HTTP integration, bounded 401 replay and backend authorization verification are P5-06 work.
+
+On 2026-11-28 the operator explicitly approved actual BFCache deferral to P5-08, live token-refresh deferral to P5-06 and live `NEW_PASSWORD_REQUIRED` deferral to P5-08. All three remain **NOT VERIFIED**; actual BFCache is a mandatory unresolved production-release gate, not waived. Account changes for challenge testing require separate explicit approval. Proceeding to P5-06 is permitted; production release is not authorized. Remaining browser/CORS, deployed device-tracking, updated GitHub Actions and Vercel Node 24 verification retain their pending statuses in the acceptance record. No infrastructure or account changes are authorized by this clarification.
