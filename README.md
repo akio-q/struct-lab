@@ -29,8 +29,10 @@ See the [roadmap](docs/roadmap.md) for the full plan and the [changelog](CHANGEL
 
 ## Requirements
 
-- Node.js 22.x
-- pnpm 11.x
+- Node.js 24.x (currently verified locally: 24.18.0)
+- pnpm 11.14.0
+
+Node.js 24.x is the supported frontend major for local development, CI and future Vercel deployments ([ADR-010](docs/decisions.md#adr-010-frontend-nodejs-24-runtime-standardization)). The separate backend AWS Lambda runtime remains `nodejs22.x`; frontend and backend do not need matching Node majors.
 
 If pnpm is not installed globally, enable it through Corepack:
 
@@ -163,6 +165,8 @@ Vercel hosts the app with no environment variables required for v1.
 - Framework preset: Next.js
 - Install command: `pnpm install --frozen-lockfile`
 - Build command: `pnpm build`
-- Node version: 22.x
+- Node version: 24.x
+
+Future frontend deployments must use Node.js 24.x. Vercel project settings were not changed or verified by this runtime standardization; actual deployment runtime verification remains a P5-09 task.
 
 See [deployment](docs/deployment.md) for project setup, previews, rollback, and troubleshooting.

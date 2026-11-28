@@ -4,9 +4,11 @@ This guide covers local setup, the change workflow, and the checks a pull reques
 
 ## Prerequisites
 
-- Node.js 22.x
-- pnpm 11.x (`corepack enable pnpm` if pnpm is not installed)
+- Node.js 24.x (currently verified locally: 24.18.0)
+- pnpm 11.14.0 (`corepack enable pnpm` if pnpm is not installed)
 - Git
+
+Use Node.js 24.x for frontend development, matching the CI and future Vercel deployment target. The separate backend AWS Lambda runtime remains `nodejs22.x`. Node 22 verification was not performed and is superseded as the frontend acceptance target by the operator-approved [ADR-010](decisions.md#adr-010-frontend-nodejs-24-runtime-standardization).
 
 Playwright browsers are separate from `pnpm install`. Install them once:
 

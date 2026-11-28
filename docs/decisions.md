@@ -193,7 +193,7 @@ These alternatives are rejected for the current project requirements, not as uni
 
 All items remain pending; design approval is not evidence of implementation verification:
 
-- Install the exact SDK and audit the resulting lockfile in P5-05. Confirm actual engine constraints before Node 22 verification: P5-04 reported a requirement of Node.js 22.22.2 or newer within Node 22. Verify actual browser, Next.js, and React compatibility.
+- Install the exact SDK and audit the resulting lockfile in P5-05. Confirm actual engine constraints and verify frontend Node 24 compatibility under [ADR-010](#adr-010-frontend-nodejs-24-runtime-standardization), which supersedes the Node 22 verification target only. Historical context: P5-04 reported a requirement of Node.js 22.22.2 or newer within the previous Node 22 target. Node 22 verification was not performed. Verify actual browser, Next.js, and React compatibility; the other authentication acceptance conditions remain separate.
 - Test actual selected-SDK memory-only behavior, per-attempt storage isolation, session generations, token revisions, late writes, and race conditions. Test login and `NEW_PASSWORD_REQUIRED`, required attributes, unsupported challenges, and sanitized failures.
 - Test single-flight refresh, true forced renewal, delayed `401`s, one-GET replay, excluded refresh triggers, terminal/transient refresh failures, logout, and stale protected requests.
 - Test SSR, hydration, client navigation, reload, tab isolation, full-document departure, and BFCache restoration. Run public registration and playground regression tests, a no-env production build, and production bundle-impact measurement.
@@ -250,3 +250,24 @@ The operator reported inspecting AWS Management Console, supplying a Console scr
 - Available authentication choice: **Password**.
 
 This records operator-provided manual evidence, not independent AWS CLI verification or a fresh API inspection by the agent. No AWS configuration was modified. The observation is dated and specific to that pool; it does not establish that configuration cannot drift or that SDK-managed device requests are universally prevented.
+
+## ADR-010: Frontend Node.js 24 runtime standardization
+
+**Status:** Accepted — 2026-11-28, with explicit operator approval
+
+**Context**
+
+The previous frontend target was Node.js 22.x, while local development and successful verification used Node 24.18.0. The teacher imposes no specific Node.js version. Historical P5-05.5a evidence under Node 24.18.0 and pnpm 11.14.0: Vitest 795/795 (54 files), Playwright 53/53, production browser smoke 3/3, normal/no-env/synthetic-config production builds, lint, typecheck and formatting all passed. These are prior-checkpoint observations, not evidence of an executed Node 24 CI workflow or a deployed Vercel runtime.
+
+**Decision**
+
+- Standardize the frontend on **Node.js 24.x** for local development, CI and future Vercel deployments. Set `package.json` `engines.node` to `24.x` and CI `node-version` to `24`. Keep pnpm pinned to **11.14.0**; do not change dependency versions. Node 24.18.0 is the currently verified local version, not an exact deployment patch pin.
+- Vercel supports Node.js 24.x. Future frontend project settings must target that major; no Vercel settings change, deployment trigger or actual deployment runtime verification is authorized or claimed here. That verification remains P5-09 work.
+- The separate backend AWS Lambda runtime remains **`nodejs22.x`**, with no backend code, infrastructure or deployment changes. Frontend and backend do not need identical Node majors.
+- **Node 22: NOT VERIFIED — SUPERSEDED as the frontend acceptance target by operator-approved Node 24 standardization.** Lack of testing is not evidence of incompatibility. This supersedes only ADR-009's frontend Node 22 verification checkpoint, not its seven original decisions, device-tracking clarification or remaining authentication acceptance conditions. Actual BFCache and separately approved live Cognito verification remain pending.
+
+**Consequences**
+
+One supported frontend major reduces environment divergence between development, CI and deployment. Minor/patch releases must satisfy the locked dependencies' engine constraints; the historical Node 22 dependency constraints remain valid package metadata. Future Node major-version changes require deliberate review and synchronized configuration/documentation rather than following a provider's default automatically.
+
+Source: [Vercel supported Node.js versions](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions), checked 2026-11-28; the provider lists 24.x and manages minor/patch updates within the selected major.

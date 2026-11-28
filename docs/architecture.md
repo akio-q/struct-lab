@@ -346,7 +346,9 @@ The app is designed for Vercel with no environment variables for v1. `/` is prer
 - Framework preset: Next.js
 - Install command: `pnpm install --frozen-lockfile`
 - Build command: `pnpm build`
-- Node version: 22.x
+- Node version: 24.x
 - `packageManager` pins pnpm 11.14.0
+
+The supported frontend major is Node.js 24.x across local development, CI and future Vercel deployments; the currently verified local version is 24.18.0. The separate backend AWS Lambda runtime remains `nodejs22.x`. [ADR-010](decisions.md#adr-010-frontend-nodejs-24-runtime-standardization) supersedes the unperformed frontend Node 22 verification checkpoint, not the pending BFCache, live Cognito or P5-09 deployment acceptance work.
 
 `main` deploys to production and every other branch produces a preview deployment. CI verifies code quality but never deploys. See [Deployment](deployment.md) for setup, previews, rollback, and troubleshooting.

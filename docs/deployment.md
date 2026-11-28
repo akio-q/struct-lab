@@ -12,10 +12,14 @@ Vercel is the reference host. The repository contains no `vercel.json`; the defa
 | Install command | `pnpm install --frozen-lockfile` |
 | Build command   | `pnpm build`                     |
 | Output          | Next.js default (`.next`)        |
-| Node.js         | 22.x                             |
+| Node.js         | 24.x                             |
 | Environment     | none for v1                      |
 
 `package.json` pins `packageManager` to `pnpm@11.14.0`, so Corepack resolves the same pnpm version locally, in CI, and on Vercel.
+
+Node.js 24.x is the supported frontend major for local development, CI and future Vercel deployments. The currently verified local version is 24.18.0 with pnpm 11.14.0. [Vercel supports Node.js 24.x](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions) and rolls minor/patch updates within the selected major; `engines.node` is deliberately `24.x`, not a patch pin.
+
+Per [ADR-010](decisions.md#adr-010-frontend-nodejs-24-runtime-standardization), the separate backend AWS Lambda runtime remains `nodejs22.x`; the two repositories do not need matching Node majors. Frontend Node 22 verification was not performed and is superseded. No Vercel project settings were changed or deployments triggered by this decision. Verify the actual deployed frontend runtime separately in P5-09.
 
 ## First-time Vercel setup
 
@@ -24,7 +28,7 @@ Vercel is the reference host. The repository contains no `vercel.json`; the defa
 3. Keep the detected framework preset **Next.js**.
 4. Confirm **Root Directory** is the repository root.
 5. Expand **Build & Output Settings** and set the install command to `pnpm install --frozen-lockfile` and the build command to `pnpm build`.
-6. Confirm **Node.js Version** is 22.x.
+6. Confirm **Node.js Version** is 24.x for future frontend deployments.
 7. Do not add environment variables. `.env.example` documents that v1 needs none.
 8. Deploy.
 
