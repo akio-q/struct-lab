@@ -4,6 +4,7 @@ import { hydrateRoot } from "react-dom/client"
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { LoginFlow } from "@/components/auth/login-flow"
+import { AUTH_NAVIGATION_EVENT } from "@/components/auth/auth-form"
 import type { AuthActionResult, AuthSnapshot } from "@/lib/auth/runtime-types"
 import type { RequiredAttributeDescriptor } from "@/lib/auth/types"
 import * as config from "@/lib/config"
@@ -601,10 +602,59 @@ describe("sensitive input and UI action lifecycle", () => {
       </>,
     )
     fillSignIn()
-    const click = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 })
-    screen.getByRole("link", { name: "Back" }).dispatchEvent(click)
-    expect(click.defaultPrevented).toBe(true)
+    const navigation = new Event(AUTH_NAVIGATION_EVENT, { cancelable: true })
+    window.dispatchEvent(navigation)
+    expect(navigation.defaultPrevented).toBe(true)
     expect(confirm).toHaveBeenCalledTimes(1)
+    expect(
+      (screen.getByLabelText("Password") as HTMLInputElement).value === SYNTHETIC_PASSWORD,
+    ).toBe(true)
+
+    const unload = new Event("beforeunload", { cancelable: true })
+    window.dispatchEvent(unload)
+    expect(unload.defaultPrevented).toBe(true)
+  })
+  it("leaves full-document links to the native warning, with no application prompt", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true)
+    render(
+      <>
+        <a href="/register">Back</a>
+        <LoginFlow />
+      </>,
+    )
+    fillSignIn()
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 })
+    const link = screen.getByRole("link", { name: "Back" })
+    // Avoid jsdom's unimplemented document navigation after our capture listener.
+    link.addEventListener("click", (event) => event.preventDefault(), { once: true })
+    link.dispatchEvent(click)
+    expect(confirm).not.toHaveBeenCalled()
+
+    const confirmedUnload = new Event("beforeunload", { cancelable: true })
+    window.dispatchEvent(confirmedUnload)
+    expect(confirmedUnload.defaultPrevented).toBe(true)
+
+    const laterUnload = new Event("beforeunload", { cancelable: true })
+    window.dispatchEvent(laterUnload)
+    expect(laterUnload.defaultPrevented).toBe(true)
+  })
+  it("does not suppress future native warnings after an accepted or cancelled SPA departure", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(true).mockReturnValueOnce(false)
+    render(<LoginFlow />)
+    fillSignIn()
+    const accepted = new Event(AUTH_NAVIGATION_EVENT, { cancelable: true })
+    window.dispatchEvent(accepted)
+    expect(accepted.defaultPrevented).toBe(false)
+    const cancelled = new Event(AUTH_NAVIGATION_EVENT, { cancelable: true })
+    window.dispatchEvent(cancelled)
+    expect(cancelled.defaultPrevented).toBe(true)
+    expect(confirm).toHaveBeenCalledTimes(2)
+    const unload = new Event("beforeunload", { cancelable: true })
+    window.dispatchEvent(unload)
+    expect(unload.defaultPrevented).toBe(true)
+    expect(
+      (screen.getByLabelText("Password") as HTMLInputElement).value === SYNTHETIC_PASSWORD,
+    ).toBe(true)
   })
   it("cleans up Strict Mode form lifecycle listeners without duplicate active subscriptions", () => {
     const add = vi.spyOn(window, "addEventListener")

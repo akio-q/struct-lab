@@ -58,7 +58,11 @@ No environment variables are required for the playground. The public, non-secret
 | `NEXT_PUBLIC_COGNITO_USER_POOL_ID` | Cognito user pool for teacher sign-in  |
 | `NEXT_PUBLIC_COGNITO_CLIENT_ID`    | Cognito app client for teacher sign-in |
 
-`NEXT_PUBLIC_*` values are inlined at build time and are not secrets. Copy `.env.example` to `.env.local` (gitignored) for local overrides. Public registration uses the typed client in `src/lib/api/`. Teacher sign-in and the admin student list are not implemented.
+`NEXT_PUBLIC_*` values are inlined at build time and are not secrets. Copy `.env.example` to `.env.local` (gitignored) for local overrides. Public registration uses the typed client in `src/lib/api/`.
+
+### Teacher sign-in
+
+Teacher sign-in is implemented at `/login` using browser-only Cognito SRP. The `NEW_PASSWORD_REQUIRED` challenge is supported. Sessions are memory-only: a reload clears authentication, and tokens are not written to persistent browser storage. The admin student list is not implemented yet. Live Cognito acceptance remains pending separate approval; automated tests use synthetic fixtures and do not contact AWS.
 
 ### Public student registration & health
 

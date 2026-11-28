@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useSyncExternalStore } from "react"
-import Link from "next/link"
+import { AuthLink as Link } from "@/components/auth/auth-link"
 import { CheckCircle2, Loader2, LogOut, RefreshCw } from "lucide-react"
 import { LoginForm } from "@/components/auth/login-form"
 import { NewPasswordForm } from "@/components/auth/new-password-form"

@@ -1,4 +1,6 @@
 import { test, expect } from "./fixtures"
+import { readFile } from "node:fs/promises"
+import { join } from "node:path"
 import {
   assertStorageIsolation,
   fillSignIn,
@@ -22,18 +24,46 @@ test("production login loads the SDK only after explicit sign-in and keeps serve
   page.on("request", (request) => {
     if (request.resourceType() === "script") scripts.push(new URL(request.url()).pathname)
   })
+  // Inspect actual SRP implementation code, not merely a count of newly fetched scripts.
+  async function sdkScriptsIn(paths: string[]) {
+    const sdkScripts: string[] = []
+    for (const path of new Set(paths)) {
+      if (!path.startsWith("/_next/static/") || !path.endsWith(".js")) continue
+      const body = await readFile(
+        join(process.env.STRUCTLAB_TEST_BUILD_DIR!, ".next", path.slice("/_next/".length)),
+        "utf8",
+      )
+      if (body.includes("getPasswordAuthenticationKey")) sdkScripts.push(path)
+    }
+    return sdkScripts
+  }
+  for (const path of ["/", "/register"]) {
+    await page.goto(path)
+    if (path === "/")
+      await expect(page.getByRole("tabpanel", { name: "Array", exact: true })).toBeVisible()
+    else
+      await expect(
+        page.getByRole("button", { name: "Register student", exact: true }),
+      ).toBeVisible()
+    expect(await sdkScriptsIn(scripts)).toEqual([])
+  }
+  scripts.length = 0
   const response = await page.goto("/login")
   const html = await response!.text()
   expect(html.includes("<form")).toBe(false)
   await expect(page.getByLabel("Password", { exact: true })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath("login-desktop.png"), fullPage: true })
   const initialScripts = [...scripts]
+  expect(await sdkScriptsIn(initialScripts)).toEqual([])
   expect(wire.operations).toHaveLength(0)
   await fillSignIn(page)
   await page.getByRole("button", { name: "Sign In", exact: true }).click()
   await expect(page.getByRole("heading", { name: "Signed In", exact: true })).toBeVisible()
   const lazyScripts = scripts.filter((script) => !initialScripts.includes(script))
   expect(lazyScripts.length).toBeGreaterThan(0)
+  const sdkScripts = await sdkScriptsIn(scripts)
+  expect(sdkScripts.length).toBeGreaterThan(0)
+  expect(sdkScripts.every((script) => lazyScripts.includes(script))).toBe(true)
   const rsc = await page.evaluate(async () => {
     const response = await fetch("/login?_rsc=synthetic-smoke", { headers: { RSC: "1" } })
     return response.text()
@@ -51,11 +81,12 @@ test("production login loads the SDK only after explicit sign-in and keeps serve
   expect(rsc.includes("teacherHint")).toBe(false)
   await assertStorageIsolation(page)
   await testInfo.attach("production-script-boundary", {
-    body: JSON.stringify({ initialScripts, signInLazyScripts: lazyScripts }),
+    body: JSON.stringify({ initialScripts, signInLazyScripts: lazyScripts, sdkScripts }),
     contentType: "application/json",
   })
   await page.getByRole("button", { name: "Sign Out", exact: true }).click()
   await expect(page.getByLabel("Password", { exact: true })).toHaveValue("")
+  await assertStorageIsolation(page)
   wire.assertComplete()
 })
 

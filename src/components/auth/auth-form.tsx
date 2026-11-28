@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react"
 
+export const AUTH_NAVIGATION_EVENT = "structlab:auth-client-navigation"
+
 /** Transient DOM inputs only. This owns neither a session nor an authentication state machine. */
 export function useSensitiveForm() {
   const formRef = useRef<HTMLFormElement>(null)
@@ -35,42 +37,23 @@ export function useSensitiveForm() {
       event.preventDefault()
       event.returnValue = ""
     }
-    const confirmNavigation = (event: MouseEvent) => {
-      if (
-        event.defaultPrevented ||
-        event.button !== 0 ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey ||
-        !(event.target instanceof Element) ||
-        !hasValues()
-      )
-        return
-      const link = event.target.closest<HTMLAnchorElement>("a[href]")
-      if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return
-      const destination = new URL(link.href)
-      if (
-        destination.pathname === window.location.pathname &&
-        destination.origin === window.location.origin
-      )
-        return
+    const confirmNavigation = (event: Event) => {
+      if (event.defaultPrevented || !hasValues()) return
       if (!window.confirm("Leave sign-in? Entered details will be cleared.")) {
         event.preventDefault()
-        event.stopPropagation()
       }
     }
     window.addEventListener("pagehide", clearDocumentInputs)
     window.addEventListener("pageshow", onPageShow)
     window.addEventListener("beforeunload", warnBeforeLeaving)
-    document.addEventListener("click", confirmNavigation, true)
+    window.addEventListener(AUTH_NAVIGATION_EVENT, confirmNavigation)
     return () => {
       mounted.current = false
       clearInputs()
       window.removeEventListener("pagehide", clearDocumentInputs)
       window.removeEventListener("pageshow", onPageShow)
       window.removeEventListener("beforeunload", warnBeforeLeaving)
-      document.removeEventListener("click", confirmNavigation, true)
+      window.removeEventListener(AUTH_NAVIGATION_EVENT, confirmNavigation)
     }
   }, [])
 

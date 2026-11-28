@@ -57,7 +57,12 @@ test("registration page exposes the public form and navigation", async ({ page }
   await expect(page.getByLabel("Group")).toBeVisible()
   await expect(page.getByRole("link", { name: "Back to playground" })).toHaveAttribute("href", "/")
   await expect(page.getByRole("button", { name: "Check API status" })).toBeVisible()
-  await page.screenshot({ path: testInfo.outputPath("register-desktop.png"), fullPage: true })
+  // Do not inject caret-color styles into server inputs while React is still hydrating.
+  await page.screenshot({
+    path: testInfo.outputPath("register-desktop.png"),
+    fullPage: true,
+    caret: "initial",
+  })
 })
 
 test("validation blocks submission and focuses the first invalid field", async ({ page }) => {
@@ -400,6 +405,10 @@ test.describe("mobile registration", () => {
 
     expect(nameBox?.height ?? 0).toBeGreaterThanOrEqual(44)
     expect(submitBox?.height ?? 0).toBeGreaterThanOrEqual(44)
-    await page.screenshot({ path: testInfo.outputPath("register-mobile.png"), fullPage: true })
+    await page.screenshot({
+      path: testInfo.outputPath("register-mobile.png"),
+      fullPage: true,
+      caret: "initial",
+    })
   })
 })

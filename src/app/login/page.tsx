@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import Link from "next/link"
+import { AuthLink as Link } from "@/components/auth/auth-link"
 import { ArrowLeft, Boxes, Check } from "lucide-react"
 import { LoginFlow } from "@/components/auth/login-flow"
 import { siteConfig } from "@/lib/site"

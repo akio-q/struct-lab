@@ -1,6 +1,8 @@
 import { test, expect } from "./fixtures"
 import {
   assertStorageIsolation,
+  assertContextStorageIsolation,
+  captureStorageBaseline,
   fillSignIn,
   installStorageAudit,
   mockCognito,
@@ -13,6 +15,10 @@ import {
 
 test.beforeEach(async ({ context }) => {
   await installStorageAudit(context)
+})
+
+test.afterEach(async ({ context }) => {
+  await assertContextStorageIsolation(context)
 })
 
 test("real SDK SRP sign-in, neutral confirmation and immediate local sign-out", async ({
@@ -34,6 +40,7 @@ test("real SDK SRP sign-in, neutral confirmation and immediate local sign-out", 
   await assertStorageIsolation(page)
   await page.getByRole("button", { name: "Sign Out", exact: true }).click()
   await expect(page.getByLabel("Password", { exact: true })).toHaveValue("")
+  await assertStorageIsolation(page)
   wire.assertComplete()
 })
 
@@ -55,6 +62,7 @@ test("generic service failure clears the password and never automatically retrie
   await expect(page.getByLabel("Password", { exact: true })).toHaveValue("")
   await expect(page.getByText("Synthetic private response")).toHaveCount(0)
   expect(wire.operations).toHaveLength(1)
+  await assertStorageIsolation(page)
   wire.assertComplete()
 })
 
@@ -85,6 +93,7 @@ test("real NEW_PASSWORD_REQUIRED submits only missing normalized attributes", as
   await fillSignIn(page)
   await page.getByRole("button", { name: "Sign In", exact: true }).click()
   await expect(page.getByRole("heading", { name: "Set a New Password" })).toBeFocused()
+  await assertStorageIsolation(page)
   await expect(page.getByLabel("Email", { exact: true })).toHaveCount(0)
   await page.getByLabel("New password", { exact: true }).fill(SYNTHETIC_PASSWORD)
   await page.getByLabel("Confirm new password", { exact: true }).fill(SYNTHETIC_PASSWORD)
@@ -181,6 +190,7 @@ test("cancelling a delayed sign-in prevents late SDK success from restoring it",
   await (await delivered).finished()
   await expect(page.getByLabel("Password", { exact: true })).toHaveValue("")
   await expect(page.getByText("Sign-in could not be completed.", { exact: true })).toHaveCount(0)
+  await assertStorageIsolation(page)
   wire.assertComplete()
 })
 
@@ -304,6 +314,7 @@ test("mobile 320px layout supports keyboard validation and Enter-key submission"
   await page.goto("/login")
   await page.getByRole("button", { name: "Sign In", exact: true }).click()
   await expect(page.getByLabel("Email address", { exact: true })).toBeFocused()
+  await captureStorageBaseline(page)
   await page.keyboard.type(SYNTHETIC_EMAIL)
   await page.keyboard.press("Tab")
   await expect(page.getByLabel("Password", { exact: true })).toBeFocused()
