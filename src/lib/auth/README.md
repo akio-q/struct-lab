@@ -1,6 +1,6 @@
 # Private authentication boundary
 
-**P5-05 — COMPLETE WITH APPROVED VERIFICATION DEFERRALS.** The authoritative [acceptance record](../../../docs/p5-05-acceptance.md) distinguishes prior executed tests, independent source review and operator live sign-in acceptance. Live refresh remains NOT VERIFIED (P5-06); actual BFCache and live password challenge remain NOT VERIFIED (P5-08), with explicit operator-approved deferrals. Actual BFCache remains a mandatory release gate. P5-06.2 adds the [internal authenticated listing adapter](../api/README.md); its controller and actual admin-route integration remain pending. Production release is not authorized.
+**P5-05 — COMPLETE WITH APPROVED VERIFICATION DEFERRALS.** The authoritative [acceptance record](../../../docs/p5-05-acceptance.md) distinguishes prior executed tests, independent source review and operator live sign-in acceptance. Live refresh remains NOT VERIFIED (P5-06); actual BFCache and live password challenge remain NOT VERIFIED (P5-08), with explicit operator-approved deferrals. Actual BFCache remains a mandatory release gate. P5-06.2 adds the [internal authenticated listing adapter](../api/README.md); P5-06.3 adds its [route-scoped controller and hook](../students/README.md). Actual admin-route integration remains pending. Production release is not authorized.
 
 ## Runtime and UI boundary (P5-05.3)
 
@@ -52,7 +52,7 @@ Refresh policy inspects **both error code and recovery**. Definitive `refresh-re
 
 No raw ID/refresh token leaves the adapter. These capabilities retain no copied access-token string and become unusable after retirement, refresh or expiry. A token string already copied by a caller **cannot** be physically revoked; memory-only storage does not prevent active XSS or guarantee zeroization.
 
-P5-06 owns response-driven first-401 handling, at most one protected GET replay, conditional second-401 invalidation, backend-derived 403 policy, excluded refresh triggers, request cancellation, protected records and pagination. The [P5-06.2 listing adapter](../api/README.md) now consumes these internal capabilities without changing this runtime or the Cognito adapter. Controller/publication consumption and admin-route integration remain pending; generic API transport/public registration semantics are unchanged.
+P5-06 owns response-driven first-401 handling, at most one protected GET replay, conditional second-401 invalidation, backend-derived 403 policy, excluded refresh triggers, request cancellation, protected records and pagination. The [P5-06.2 listing adapter](../api/README.md) consumes these internal capabilities; the [P5-06.3 route-scoped controller/hook](../students/README.md) consumes guarded pages and sanitized lifecycle/recovery state. Neither changes this runtime or the Cognito adapter. Actual admin-route integration remains pending; generic API transport/public registration semantics are unchanged.
 
 ### Document lifecycle and logout
 

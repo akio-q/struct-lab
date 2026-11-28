@@ -96,6 +96,10 @@ previously read page or a substitute for clearing controller state. Keep records
 private browser memory, never persistence, URLs, SSR props or RSC. Render untrusted student text
 with framework escaping, never raw HTML. No controller or admin UI is implemented here.
 
+The P5-06.3 route-scoped controller and React hook now implement this consumption boundary without
+changing the adapter. See the [P5-06.4 UI consumer contract](../students/README.md) for activation,
+synchronous clearing, guarded commits, recovery and mandatory render gating. No admin UI is wired yet.
+
 ## Evidence and limitations
 
 The adapter unit suite covers preflight, lazy browser execution, bounded capability hand-off,

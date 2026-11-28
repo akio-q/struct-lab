@@ -97,6 +97,18 @@ tickets stay outside React and the generic client. See the [internal adapter con
 for P5-06.3's mandatory synchronous publication check and data-clearing obligations. No listing
 controller, hook, `/admin/students` page or login-navigation change is implemented in this checkpoint.
 
+## Route-scoped student listing (P5-06.3)
+
+`src/lib/students/listing-controller.ts` owns memory-only records/cursor pagination through a pure
+external-store factory and explicit browser activation. `useStudentListing()` exposes only immutable
+view snapshots and stable void actions using `useSyncExternalStore`; a post-hydration activation
+owns the one-shot initial load. Runtime invalidation clears data synchronously before old transport
+abort, and publication tickets are validated immediately before synchronous store commits.
+The [P5-06.4 consumer contract](../src/lib/students/README.md) documents Strict Mode ownership,
+explicit recovery, render gating, duplicate-ID row keys and pagination. No admin page/UI or login
+navigation change is implemented; actual admin-route integration and live authorization/refresh
+remain pending. The auth runtime, authenticated adapter and generic transport are unchanged.
+
 ## Planned folder structure
 
 ```text
