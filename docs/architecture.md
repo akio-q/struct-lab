@@ -84,6 +84,17 @@ When an operation runs from an earlier frame, future frames are discarded before
 
 ## Teacher sign-in boundary (P5-05)
 
+**P5-06.5c-F1 narrow clarification:** internal listing lifetimes also capture a runtime-owned opaque
+Recovery Failure Epoch, changed before an accepted recoverable-refresh failure settles/publishes and
+never reset after recovery. Generation still identifies authentication retirement; revision still
+identifies credential replacement. The failure boundary instead retires old listing operations,
+tickets and controller pages without disposing the renewable session. Existing notifications and
+point-of-use checks observe it independently of sanitized snapshots; controller clearing precedes
+old abort callbacks. No UI/public-hook/SDK/transport architecture changes. See the
+[ADR-009 clarification](decisions.md#p5-065c-f1-clarification-durable-recovery-failure-boundary--2026-11-29)
+and [F1 evidence/limitations](p5-06-5c-f1.md), including the separate unresolved local-expiry ordering
+issue. This does not complete all P5-06.5c hardening or authorize live acceptance/release.
+
 P5-05 is **COMPLETE WITH APPROVED VERIFICATION DEFERRALS**. See the authoritative [acceptance record](p5-05-acceptance.md) for offline evidence, independent review, operator live sign-in acceptance and remaining release gates. P5-06.1–P5-06.4 protected HTTP integration and the admin listing UI are implemented; live teacher authorization and the independent audit remain P5-06.6/P5-06.5. This status does not authorize production release.
 
 `/login` adds a public static server page with route metadata and a small client authentication flow. Its server/hydration shell contains no credential form; browser-only configuration validation and the existing sanitized `useAuth()` hook enable the form after hydration. Authentication is not initialized by the root layout, playground or registration. Transient form inputs never enter server props/RSC, URLs or persistent application storage. Client navigation preserves the private document session; reload clears it. Login UI does not authorize teacher access, fetch protected records or redirect to a protected route. See [the authentication boundary](../src/lib/auth/README.md) for lifecycle, recovery and test contracts. Protected listing and HTTP replay remain P5-06 work.

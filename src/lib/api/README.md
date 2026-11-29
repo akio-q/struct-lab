@@ -65,6 +65,16 @@ a failed shared flight. Explicit recovery remains a separate user action; old op
 retired even if it later succeeds. Terminal refresh failure retains the runtime's fresh-sign-in
 semantics.
 
+P5-06.5c-F1 captures the runtime's opaque Recovery Failure Epoch **before acquisition**. Existing
+state notifications compare it even if nested recovery has hidden `recoverable-failure`. The same
+check guards acquisition/reacquisition, post-await consumption, dispatch (including after the
+capability read), body/transport completion, first-401 renewal, replay and ticket creation.
+A changed boundary settles old work as `auth-recovery-required` while the runtime still reports
+blocked recovery, or `obsolete` once recovery has progressed. Cancellation/document/deadline
+precedence and prompt listener/timer cleanup remain intact; retiring a consumer never cancels
+another consumer's legitimate shared renewal. New post-boundary operations can join explicit
+recovery under the existing policy. No pre-failure work can initiate an extra renewal or replay.
+
 Each GET has its own bounded deadline covering fetch, error/success body consumption and result
 delivery. Both wall and monotonic elapsed time are checked on completion; delayed timer delivery
 cannot authorize late status processing. Cancellation, retirement and expiry beat late responses.
@@ -88,6 +98,10 @@ or entering the runtime safety window prevents later publication. A forged/seria
 cannot retrieve data. Projected pages/arrays/records are frozen; students have exactly
 `studentId`, `fullName`, `group`, `createdAt`. Cursors remain unchanged; empty pages with non-null
 cursors are valid, and **only null** terminates pagination. No stable ordering is assumed.
+
+The private WeakMap entry also captures the Recovery Failure Epoch and checks equality around
+credential usability validation. A pre-failure ticket stays unpublishable after successful recovery,
+without keeping listeners/timers alive. The marker is not a ticket property or serialized result.
 
 The controller must own an abort signal for each operation, abort obsolete consumers, subscribe to
 the existing synchronous runtime invalidation boundary and clear already-published records/cursors

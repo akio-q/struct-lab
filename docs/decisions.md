@@ -251,6 +251,36 @@ The operator reported inspecting AWS Management Console, supplying a Console scr
 
 This records operator-provided manual evidence, not independent AWS CLI verification or a fresh API inspection by the agent. No AWS configuration was modified. The observation is dated and specific to that pool; it does not establish that configuration cannot drift or that SDK-managed device requests are universally prevented.
 
+### P5-06.5c-F1 clarification: Durable recovery-failure boundary — 2026-11-29
+
+**Status:** Operator-approved narrow internal clarification of ADR-009, not a replacement decision.
+
+The A-01 diagnostic confirmed that a runtime subscriber can synchronously start explicit recovery
+while processing recoverable failure. Nested `refreshing` then hides the failure from later listing
+subscribers. Depending on registration order, old GETs could replay and retained rows/cursors resume.
+No shipped synchronous UI trigger, backend authorization bypass, cross-account disclosure or live
+AWS impact was established.
+
+The existing runtime owns an opaque Recovery Failure Epoch with a pure internal getter. Replace it
+only at an accepted recoverable-refresh failure, before settlement/publication/observers. Never
+restore an earlier value, including after recovery or session replacement. It is independent of
+generation, token revision and consumer operation/lifecycle identities, contains no credentials or
+records, and never enters React snapshots, UI results, URLs or persistence.
+
+Authenticated listing operations capture it before acquisition and recheck it throughout acquisition,
+dispatch/body completion, renewal/replay and private guarded publication. Controller route ownership
+observes changes before snapshot equality, records the boundary processed before reentrancy, clears
+operations/pages/cursor/progress/errors/retries and commits safe state before aborting old work.
+Old work remains retired after recovery. External recovery does not auto-list; controller-owned
+explicit recovery retains its first-page restart. Transient failure does **not** retire the renewable
+session. Existing subscriptions, single-flight, deadlines, safety window, terminal retirement and
+SDK-internal retries remain unchanged.
+
+The original six interleavings are permanent synthetic regressions; these are not actual-SDK/live
+evidence. See [F1 evidence](p5-06-5c-f1.md). The separately confirmed renewable-local-expiry ordering
+issue is outside this marker's approved scope and requires separate authorization. Remaining audit
+hardening and all live/release gates remain open. The historical P5-05 acceptance record is unchanged.
+
 ## ADR-010: Frontend Node.js 24 runtime standardization
 
 **Status:** Accepted — 2026-11-28, with explicit operator approval

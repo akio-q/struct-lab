@@ -8,7 +8,12 @@ import {
 } from "@/lib/api/students"
 import type { ListStudentsResponse, Student } from "@/lib/api/types"
 import { getBrowserAuthRuntime } from "@/lib/auth/auth-store"
-import type { AccessCredential, AuthRuntime, CredentialResult } from "@/lib/auth/runtime-types"
+import type {
+  AccessCredential,
+  AuthRuntime,
+  CredentialResult,
+  RecoveryFailureEpoch,
+} from "@/lib/auth/runtime-types"
 
 /** INTERNAL: only the future listing controller consumes this module, never React/SSR. */
 export interface StudentsPage {
@@ -106,6 +111,7 @@ class ListingOperation {
   #working: object | null = this.#identity
   #document = window.document
   #runtime: AuthRuntime
+  #recoveryFailureEpoch: RecoveryFailureEpoch
   #deps: AdapterDependencies
   #options: ListStudentsOptions
   #timeoutMs: number
@@ -118,6 +124,7 @@ class ListingOperation {
 
   constructor(runtime: AuthRuntime, deps: AdapterDependencies, options: ListStudentsOptions) {
     this.#runtime = runtime
+    this.#recoveryFailureEpoch = runtime.getRecoveryFailureEpoch()
     this.#deps = deps
     this.#options = options
     this.#timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
@@ -137,6 +144,7 @@ class ListingOperation {
       this.#finish(snapshot.status === "expired" ? AUTH_REQUIRED : OBSOLETE)
     })
     this.#unsubscribeState = this.#runtime.subscribe(() => {
+      if (!this.#alive(this.#identity)) return
       // Latch failure synchronously for ALL pending listing consumers, including late 401s.
       // acquire/renewRejected can otherwise initiate another flight from a blocked session.
       if (this.#runtime.getSnapshot().status === "recoverable-failure") {
@@ -157,6 +165,12 @@ class ListingOperation {
     if (this.#options.signal?.aborted) this.#finish(CANCELLED)
     else if (typeof window === "undefined" || window.document !== this.#document)
       this.#finish(OBSOLETE)
+    else if (this.#runtime.getRecoveryFailureEpoch() !== this.#recoveryFailureEpoch)
+      this.#finish(
+        this.#runtime.getSnapshot().status === "recoverable-failure"
+          ? (this.#authGate() ?? AUTH_REQUIRED)
+          : OBSOLETE,
+      )
     return this.#working === identity
   }
 
@@ -238,11 +252,16 @@ class ListingOperation {
     }
     arm()
     // Keep the copied token out of async operation frames and long-lived callbacks.
-    const pending = dispatch(this.#deps, credential, {
-      ...this.#options,
-      signal: request.controller.signal,
-      timeoutMs: this.#timeoutMs,
-    })
+    const pending = dispatch(
+      this.#deps,
+      credential,
+      {
+        ...this.#options,
+        signal: request.controller.signal,
+        timeoutMs: this.#timeoutMs,
+      },
+      () => this.#alive(identity),
+    )
     if (!pending) {
       request.cancelTimer()
       this.#request = null
@@ -294,6 +313,7 @@ class ListingOperation {
     }
     // Delayed first 401s may legitimately name a superseded revision. The runtime
     // authenticates its generation, joins a flight or reuses the accepted replacement.
+    if (!this.#ready(identity)) return
     const renewed = this.#credential(
       identity,
       await this.#runtime.credentials.renewRejected(credential.identity),
@@ -333,10 +353,12 @@ class ListingOperation {
       nextCursor: outcome.page.nextCursor,
     })
     const ticket = Object.freeze(new PageTicket())
+    if (!this.#alive(identity)) return
     const operation = this.#identity
     const runtime = this.#runtime
     const ownerDocument = this.#document
     const signal = this.#options.signal
+    const recoveryFailureEpoch = this.#recoveryFailureEpoch
     publications.set(ticket, {
       page,
       current: () =>
@@ -345,8 +367,10 @@ class ListingOperation {
         !signal?.aborted &&
         typeof window !== "undefined" &&
         window.document === ownerDocument &&
+        runtime.getRecoveryFailureEpoch() === recoveryFailureEpoch &&
         runtime.credentials.isCurrent(credential.identity) &&
-        credential.isCurrent(),
+        credential.isCurrent() &&
+        runtime.getRecoveryFailureEpoch() === recoveryFailureEpoch,
     })
     this.#finish(ticket)
   }
@@ -388,9 +412,10 @@ function dispatch(
   deps: AdapterDependencies,
   credential: AccessCredential,
   options: ListStudentsOptions,
+  current: () => boolean,
 ): Promise<ListStudentsResponse> | null {
   const token = credential.readAccessToken()
-  return token === null ? null : deps.list(token, options)
+  return token === null || !current() ? null : deps.list(token, options)
 }
 
 export function createAuthenticatedStudentsAdapter(

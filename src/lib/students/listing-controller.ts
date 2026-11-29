@@ -6,7 +6,7 @@ import {
 } from "@/lib/api/authenticated-students"
 import type { Student } from "@/lib/api/types"
 import { getBrowserAuthRuntime } from "@/lib/auth/auth-store"
-import type { AuthRuntime, AuthSnapshot } from "@/lib/auth/runtime-types"
+import type { AuthRuntime, AuthSnapshot, RecoveryFailureEpoch } from "@/lib/auth/runtime-types"
 
 export const STUDENTS_PAGE_SIZE = 20
 
@@ -63,7 +63,10 @@ export interface StudentListingController {
 }
 
 // The controller cannot acquire/read credentials or destroy/log out the document runtime.
-type ListingRuntime = Pick<AuthRuntime, "getSnapshot" | "subscribe" | "subscribeInvalidation"> & {
+type ListingRuntime = Pick<
+  AuthRuntime,
+  "getSnapshot" | "getRecoveryFailureEpoch" | "subscribe" | "subscribeInvalidation"
+> & {
   readonly actions: Pick<AuthRuntime["actions"], "retryRefresh">
 }
 interface ControllerDependencies {
@@ -141,6 +144,7 @@ class ListingController implements StudentListingController {
   #activation: Activation | null = null
   #runtime: ListingRuntime | null = null
   #lastAuth: AuthSnapshot | null = null
+  #lastRecoveryFailureEpoch: RecoveryFailureEpoch | null = null
   #gate: Gate = "unauthenticated"
   #epoch = 0
   #operation: Operation | null = null
@@ -220,10 +224,12 @@ class ListingController implements StudentListingController {
     this.#runtime = this.#deps.getRuntime()
     const runtime = this.#runtime
     if (runtime) {
+      this.#lastRecoveryFailureEpoch = runtime.getRecoveryFailureEpoch()
       // Keep both subscriptions for the ENTIRE active route lifetime, including after GET cleanup.
       this.#offInvalidation = runtime.subscribeInvalidation(() => {
         if (this.#activation !== activation) return
         this.#lastAuth = runtime.getSnapshot()
+        this.#lastRecoveryFailureEpoch = runtime.getRecoveryFailureEpoch()
         this.#clear(gateFor(this.#lastAuth))
       })
       this.#offAuth = runtime.subscribe(() => {
@@ -251,6 +257,7 @@ class ListingController implements StudentListingController {
     this.#offAuth = null
     this.#runtime = null
     this.#lastAuth = null
+    this.#lastRecoveryFailureEpoch = null
     offInvalidation?.()
     offAuth?.()
     this.#clear("unauthenticated")
@@ -266,8 +273,19 @@ class ListingController implements StudentListingController {
   }
 
   #syncAuth(): void {
-    const snapshot = this.#runtime?.getSnapshot()
-    if (!snapshot || snapshot === this.#lastAuth) return
+    const runtime = this.#runtime
+    if (!runtime) return
+    const snapshot = runtime.getSnapshot()
+    const recoveryFailureEpoch = runtime.getRecoveryFailureEpoch()
+    if (recoveryFailureEpoch !== this.#lastRecoveryFailureEpoch) {
+      // Mark processed BEFORE notifying/aborting. Nested observers may start legitimate new
+      // work; the remainder of an older notification must not clear that work a second time.
+      this.#lastRecoveryFailureEpoch = recoveryFailureEpoch
+      this.#lastAuth = snapshot
+      this.#clear(gateFor(snapshot))
+      return
+    }
+    if (snapshot === this.#lastAuth) return
     this.#lastAuth = snapshot
     const gate = gateFor(snapshot)
     if (gate !== "usable" && gate !== "refreshing") this.#clear(gate)

@@ -66,6 +66,9 @@ export interface CredentialIdentity {
   toJSON(): string
 }
 
+/** INTERNAL opaque failure boundary, independent of session generation and token revision. */
+export type RecoveryFailureEpoch = symbol
+
 /**
  * INTERNAL, short-lived capability. Never return this through a UI action or React snapshot.
  * Reads fail closed inside the safety window: reacquire instead of retaining a token string.
@@ -84,6 +87,8 @@ export type CredentialResult =
 export interface AuthRuntime {
   readonly actions: AuthActions
   getSnapshot(): AuthSnapshot
+  /** Pure internal read; never expose through React, UI actions or persistence. */
+  getRecoveryFailureEpoch(): RecoveryFailureEpoch
   subscribe(listener: () => void): () => void
   /** Synchronous boundary for P5-06 to clear records/cursors and abort supported requests. */
   subscribeInvalidation(listener: () => void): () => void

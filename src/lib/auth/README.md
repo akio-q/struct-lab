@@ -30,6 +30,23 @@ Duplicate submissions during an active operation return `operation-in-progress` 
 
 Every retired/new authentication lifecycle has a fresh private `Symbol` generation. Each asynchronous operation has distinct object identity, captures its generation and (for refresh) its token revision, and owns its timer and bounded result promise. Only the current operation may commit. Every accepted credential replacement increments the private revision and creates an opaque identity authenticated by a private `WeakMap`. Neither JSON nor a fabricated object can recreate it. Generation identity protects against revision reuse across lifecycles. Stale callbacks, timer delivery and cleanup cannot overwrite or dispose a newer attempt/flight, even if the adapter delivered a result before logout but the runtime has not consumed it yet.
 
+**P5-06.5c-F1 — durable recovery-failure boundary:** the runtime also owns a private symbol,
+read through the pure internal `getRecoveryFailureEpoch()`. Only an **accepted** recoverable
+`refresh-unavailable` + `retry-refresh` changes it, before settling or publishing that failure.
+The new symbol is never reused or reset, including after successful recovery, logout or sign-in.
+This is neither session generation nor token revision: transient failure preserves the renewable
+session/current identity but blocks credential use. Success still replaces the credential revision;
+terminal retirement still replaces the generation. No subscription contract, clock, deadline,
+safety window, single-flight policy or SDK retry behavior changes.
+
+An earlier subscriber can synchronously initiate recovery and replace the current failure snapshot
+with nested `refreshing` before later listeners run. Snapshot-only observation therefore missed a
+confirmed retirement boundary. Internal listing consumers now compare the durable epoch in existing
+notifications and at point of use; no new lifecycle notification API is needed. The marker contains
+no data and never enters React, UI actions, results, URLs or persistence. See the approved narrow
+[ADR-009 clarification](../../../docs/decisions.md#p5-065c-f1-clarification-durable-recovery-failure-boundary--2026-11-29)
+and [checkpoint evidence](../../../docs/p5-06-5c-f1.md).
+
 ### Application deadlines and credential validity
 
 Centralized `AUTH_TIMING` defaults are **30 seconds** for sign-in, **30 seconds** for challenge completion, **60 seconds** for refresh and **180 seconds maximum** for the local challenge lifetime. These are application engineering limits, not AWS configuration values. The challenge deadline is anchored conservatively to sign-in start, consuming elapsed SRP time; it is not knowledge of Cognito's exact server-side expiry. Local validation never resets it. A completion must satisfy both its operation deadline and the original challenge lifetime.

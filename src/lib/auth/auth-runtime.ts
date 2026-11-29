@@ -11,6 +11,7 @@ import type {
   AuthSnapshot,
   CredentialIdentity,
   CredentialResult,
+  RecoveryFailureEpoch,
 } from "@/lib/auth/runtime-types"
 import type {
   AuthOutcome,
@@ -111,6 +112,7 @@ class Runtime implements AuthRuntime {
   #challenge: Challenge | null = null
   #generation = Symbol()
   #revision = 0
+  #recoveryFailureEpoch: RecoveryFailureEpoch = Symbol()
   #identity: CredentialIdentity | null = null
   #identities = new WeakMap<CredentialIdentity, { generation: symbol; revision: number }>()
   #blocked = false
@@ -158,6 +160,8 @@ class Runtime implements AuthRuntime {
   }
 
   getSnapshot = (): AuthSnapshot => this.#snapshot
+
+  getRecoveryFailureEpoch = (): RecoveryFailureEpoch => this.#recoveryFailureEpoch
 
   subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener)
@@ -509,6 +513,9 @@ class Runtime implements AuthRuntime {
       result.error.recovery === "retry-refresh" &&
       this.#info()
     ) {
+      // Durable before settlement/publication: nested recovery can obscure the failure snapshot,
+      // but must never revive listing work or private pages from before this boundary.
+      this.#recoveryFailureEpoch = Symbol()
       this.#blocked = true
       this.#settle(operation, result)
       this.#publish({
