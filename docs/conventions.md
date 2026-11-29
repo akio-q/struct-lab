@@ -143,7 +143,7 @@ New contributors should start with `docs/contributing.md`, which walks through s
 
 ## Environment
 
-- Node.js 22.x
-- pnpm 11.x
+- Node.js 24.x (currently verified locally: 24.18.0)
+- pnpm 11.14.0
 - Windows, macOS, and Linux should all work
 - No environment variables are required for v1

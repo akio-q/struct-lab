@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test } from "./fixtures"
 import { openPlayground, structurePanel, structureTab, traceSteps } from "./helpers"
 
 test("array operations update the canvas and trace", async ({ page }) => {

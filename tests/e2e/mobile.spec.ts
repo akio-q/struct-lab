@@ -1,4 +1,5 @@
-import { devices, expect, test } from "@playwright/test"
+import { devices } from "@playwright/test"
+import { expect, test } from "./fixtures"
 import { openPlayground, structurePanel } from "./helpers"
 
 test.use({ ...devices["Pixel 5"] })

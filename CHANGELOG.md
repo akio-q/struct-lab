@@ -4,6 +4,26 @@ All notable changes to StructLab are documented here. This project uses [Semanti
 
 ## [Unreleased]
 
+### Added
+
+- Browser-only teacher Cognito SRP sign-in at `/login`, memory-only per-document sessions, local logout and `NEW_PASSWORD_REQUIRED` support.
+- P5-06 protected `/admin/students` listing, session-scoped pagination, authenticated adapter with bounded first-401 GET replay, and recovery/expiry invalidation. Implementation is complete; manual acceptance is qualified and production release is not authorized.
+
+### Fixed
+
+- P5-07 minimatch advisory remediation through compatible parent dependency updates: resolved versions 11.0.9 and 3.1.5; the three pre-existing ESLint plugin peer exclusions remain unresolved.
+- P5-07 array reduced-motion hydration mismatch by extending the existing initial-animation-suppression boundary over array slots and items. The initial decorative normal-motion slot entrance is intentionally removed; subsequent motion remains.
+
+### Documentation
+
+- [P5-05 acceptance and handoff](docs/p5-05-acceptance.md): COMPLETE WITH APPROVED VERIFICATION DEFERRALS, prior offline verification, independent PASS WITH LIMITATIONS review, operator live sign-in acceptance and mandatory pending release gates. This is not production release authorization.
+- [P5-06 acceptance and handoff](docs/p5-06-acceptance.md): historical operator-reported local live listing and renewal, partial live pagination coverage, the unresolved CR-1/A-05 P5-08 release gates, and remaining independent-review limitations.
+- [P5-07 acceptance and P5-08 handoff](docs/p5-07-acceptance.md): completed dependency/hydration work, automated verification, independent PASS WITH NONBLOCKING FINDINGS, qualified operator manual observations, and all remaining release gates. No deployment is authorized.
+
+### Tooling
+
+- Frontend Node.js 24.x standardization under ADR-010; pnpm remains 11.14.0 and backend Lambda remains `nodejs22.x`.
+
 ## [1.0.0] - 2026-11-09
 
 First release: five data structures in one interactive canvas.

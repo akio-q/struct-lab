@@ -127,36 +127,36 @@ export const ArrayCanvas = memo(function ArrayCanvas({
             )
           })}
 
-          {Array.from({ length: state.capacity }, (_, index) => {
-            const item = state.items[index]
-            const role = roles.get(index)
-
-            return (
-              <m.div
-                key={`slot-${index}`}
-                data-testid={`array-slot-${index}`}
-                data-highlight={role}
-                data-empty={item ? "false" : "true"}
-                initial={reduceMotion ? false : { opacity: 0, scale: 0.96 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={layoutTransition}
-                className={cn(
-                  "flex h-14 w-14 items-center justify-center rounded-lg border transition-[background-color,border-color,box-shadow] duration-150",
-                  item
-                    ? "border-border bg-white/[0.04] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
-                    : "border-dashed border-border/60 bg-background/20",
-                  role ? highlightRoleMeta[role].slotClassName : null,
-                )}
-                style={{ gridColumn: index + 1, gridRow: 2 }}
-              >
-                {item ? null : (
-                  <span aria-hidden="true" className="size-1 rounded-full bg-white/[0.08]" />
-                )}
-              </m.div>
-            )
-          })}
-
           <AnimatePresence initial={false}>
+            {Array.from({ length: state.capacity }, (_, index) => {
+              const item = state.items[index]
+              const role = roles.get(index)
+
+              return (
+                <m.div
+                  key={`slot-${index}`}
+                  data-testid={`array-slot-${index}`}
+                  data-highlight={role}
+                  data-empty={item ? "false" : "true"}
+                  initial={reduceMotion ? false : { opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={layoutTransition}
+                  className={cn(
+                    "flex h-14 w-14 items-center justify-center rounded-lg border transition-[background-color,border-color,box-shadow] duration-150",
+                    item
+                      ? "border-border bg-white/[0.04] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
+                      : "border-dashed border-border/60 bg-background/20",
+                    role ? highlightRoleMeta[role].slotClassName : null,
+                  )}
+                  style={{ gridColumn: index + 1, gridRow: 2 }}
+                >
+                  {item ? null : (
+                    <span aria-hidden="true" className="size-1 rounded-full bg-white/[0.08]" />
+                  )}
+                </m.div>
+              )
+            })}
+
             {state.items.map((item, index) => (
               <m.div
                 key={item.id}

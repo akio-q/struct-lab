@@ -27,10 +27,14 @@ v1.0.0 is released. All five structures are complete.
 
 See the [roadmap](docs/roadmap.md) for the full plan and the [changelog](CHANGELOG.md) for release contents.
 
+Post-v1 integration: P5-06 protected student listing retains **qualified manual acceptance**. P5-07 navigation and security hardening is **complete** (2026-11-29): the minimatch advisory was remediated and the array reduced-motion hydration warning corrected with automated, independent, and operator-reported manual acceptance. [P5-07 acceptance](docs/p5-07-acceptance.md) records the evidence and limits; [P5-06 acceptance](docs/p5-06-acceptance.md) retains its qualified scope. P5-08 end-to-end verification is next. Live multi-page pagination and mandatory release gates remain open; production release is **not authorized**.
+
 ## Requirements
 
-- Node.js 22.x
-- pnpm 11.x
+- Node.js 24.x (currently verified locally: 24.18.0)
+- pnpm 11.14.0
+
+Node.js 24.x is the supported frontend major for local development, CI and future Vercel deployments ([ADR-010](docs/decisions.md#adr-010-frontend-nodejs-24-runtime-standardization)). The separate backend AWS Lambda runtime remains `nodejs22.x`; frontend and backend do not need matching Node majors.
 
 If pnpm is not installed globally, enable it through Corepack:
 
@@ -49,7 +53,32 @@ pnpm dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-No environment variables are required for v1. `.env.example` documents this; copy it to `.env.local` only if you add local overrides later.
+No environment variables are required for the playground. The public, non-secret configuration for the API integration is documented in `.env.example`:
+
+| Variable                           | Purpose                                |
+| ---------------------------------- | -------------------------------------- |
+| `NEXT_PUBLIC_API_BASE_URL`         | Base URL of the StructLab HTTP API     |
+| `NEXT_PUBLIC_COGNITO_REGION`       | Cognito region for teacher sign-in     |
+| `NEXT_PUBLIC_COGNITO_USER_POOL_ID` | Cognito user pool for teacher sign-in  |
+| `NEXT_PUBLIC_COGNITO_CLIENT_ID`    | Cognito app client for teacher sign-in |
+
+`NEXT_PUBLIC_*` values are inlined at build time and are not secrets. Copy `.env.example` to `.env.local` (gitignored) for local overrides. Public registration uses the typed client in `src/lib/api/`.
+
+### Teacher sign-in
+
+Teacher sign-in is implemented at `/login` using browser-only Cognito SRP. The `NEW_PASSWORD_REQUIRED` challenge is supported in code but has not been live-verified. Sessions are memory-only: a reload clears authentication, and tokens are not written to persistent browser storage. P5-05 is **COMPLETE WITH APPROVED VERIFICATION DEFERRALS**; see its [historical acceptance record](docs/p5-05-acceptance.md). The P5-06 protected `/admin/students` listing and HTTP integration are implemented. On 2026-11-29 the operator reported successful local live teacher listing, natural expiry and manual renewal; live multi-page pagination and independently captured offline failure traffic remain unverified. CR-1 clock-rollback credential usability and A-05 retry policy are deferred to P5-08 as mandatory release gates, alongside actual BFCache and live password-challenge verification. Production release is not authorized; see the authoritative [P5-06 acceptance record](docs/p5-06-acceptance.md). Automated tests use synthetic fixtures and do not contact AWS.
+
+### Public student registration & health
+
+Open `/register` directly; the playground header is unchanged. Registration needs only `NEXT_PUBLIC_API_BASE_URL`, not Cognito configuration. Without a valid API URL, the page shows an unavailable state and sends nothing; the playground still works.
+
+- Name and group are trimmed and validated against the backend’s UTF-16 length and serialized UTF-8 byte limits. Only those two fields are sent.
+- A confirmed `201` displays the server’s receipt. Nothing is generated locally or silently reset.
+- Registrations are not idempotent. Uncertain outcomes (including timeout, network errors, `429`, `5xx`, and invalid responses) are never retried automatically. Values remain editable; another submission requires explicit acknowledgement of the duplicate risk. Ask your teacher to check the roster first.
+- **Check API status** performs one `getHealth()` / `GET /health` request per press. It never runs on mount, polls, or gates registration. A failed check is informational.
+- The current backend CORS allowlist includes only `http://localhost:3000`. Other deployment origins need separate operator approval; this task does not change AWS settings.
+
+Automated tests do not contact AWS or Cognito. Vitest blocks unmocked fetches. Playwright starts its own server with a local API URL (overriding local env files), mocks API responses with `page.route()`, and automatically blocks/fails unexpected external or unmocked API requests across the entire suite. Stop any existing port-3000 server before `pnpm test:e2e`. Missing/invalid configuration is covered in unit tests; the E2E server uses one configured browser bundle. A health check against a live endpoint, or a real registration, requires separate operator approval.
 
 Playwright browsers are not installed by `pnpm install`. Install them once before running end-to-end tests:
 
@@ -128,16 +157,19 @@ Do not commit directly to `main`. Keep feature work on a personal branch and mer
 - [Collaboration conventions](docs/conventions.md)
 - [Contributing](docs/contributing.md)
 - [Deployment](docs/deployment.md)
+- [P5-07 acceptance and P5-08 handoff](docs/p5-07-acceptance.md)
 - [Architecture decisions](docs/decisions.md)
 - [Agent instructions](AGENTS.md)
 
 ## Deployment
 
-Vercel hosts the app with no environment variables required for v1.
+The public playground works without AWS integration configuration. Functional registration requires the public API URL, and Cognito sign-in requires the corresponding public Cognito configuration in `.env.example`. Production environment setup and acceptance remain P5-09 work.
 
 - Framework preset: Next.js
 - Install command: `pnpm install --frozen-lockfile`
 - Build command: `pnpm build`
-- Node version: 22.x
+- Node version: 24.x
+
+Future frontend deployments must use Node.js 24.x. Vercel project settings were not changed or verified by this runtime standardization; actual deployment runtime verification remains a P5-09 task.
 
 See [deployment](docs/deployment.md) for project setup, previews, rollback, and troubleshooting.

@@ -125,3 +125,259 @@ Team context lives in versioned project documentation rather than a shared chat 
 - `docs/architecture.md` — system design
 - `docs/conventions.md` — branch, commit, and PR rules
 - `docs/decisions.md` — this file
+
+## ADR-009: Browser-only Cognito SRP authentication with ephemeral session state
+
+**Status:** Accepted — 2026-11-27
+
+**Implementation status:** Pending P5-05 and P5-06
+
+This is the original 2026-11-27 decision-stage status; the current P5-06
+implementation/manual-acceptance status is recorded in the [P5-06.7 closeout](#p5-067-acceptance-clarification--2026-11-29).
+
+**Context**
+
+P5-04 audited authentication against frontend commit `b30050b3113e379729297e55e31a4de530110b8c` and backend commit `ede047e8d2a2f188e5057e62ac0620dfb29c34b9`. The operator manually approved all seven decisions below in P5-04.3. Explicit acceptance of the SDK lifecycle and SDK-internal retries resolves the audit's design-level BLOCKED verdict; implementation acceptance remains pending. No SDK installation, integration, or production-build compatibility is implied.
+
+The pinned backend documentation describes email-based sign-in, a public App Client without a client secret, SRP and refresh authentication enabled, and self-sign-up disabled. Access tokens last 15 minutes, ID tokens 60 minutes, and refresh tokens 7 days. Refresh-token rotation is disabled; token revocation is enabled. The exact, case-sensitive teacher group is `teachers`. These documented settings were not independently reverified against AWS during P5-04.
+
+**Approved decision**
+
+1. **SDK:** Use exactly `amazon-cognito-identity-js@6.3.22`, without a caret or tilde, when installing during P5-05. Isolate all SDK-specific behavior behind a dedicated Cognito adapter. This is a time-boxed v1 bridge: maintenance started on 2026-09-01, with critical bug fixes and security patches supported during maintenance; support ends on 2027-03-01. If operation continues after submission, migration to a supported authentication solution must finish before end of support. Proposed completion target: 2027-02-15. Migration ownership must be established separately; no owner is assigned here.
+2. **Retries:** No automatic application-level login retries, no automatic `POST /students` retries, and no additional application retry loop around Cognito operations. SDK-internal retries within the audited behavior of this exact version are accepted. Refresh and revocation transport can make up to six attempts under the audited retry bounds; some non-transient errors may also be retried. Supported cancellation and retry-limit controls are not available for all SDK authentication operations. Require bounded application waiting and stale-operation invalidation; invalidation does not cancel the underlying SDK network request. Preserve the generic API client's one-request/no-retry behavior. Authentication refresh is single-flight, with at most one protected GET replay after an observable `401`, as specified below.
+3. **Storage:** Use direct browser-to-Cognito SRP and a private browser-only module-level runtime, subscribed to through `useSyncExternalStore`. React receives only sanitized authentication snapshots. All session, SDK, challenge, and protected-data storage is ephemeral and isolated per tab and authentication attempt.
+4. **Logout:** v1 provides immediate local logout, including when Cognito is unreachable. Remote current-session revocation and global sign-out are outside v1 scope. Local logout does not revoke an issued JWT: an access token may remain usable until its documented 15-minute expiration.
+5. **Minimatch:** Temporarily accept the existing moderate `minimatch@10.2.6` advisory, `GHSA-g3hv-75wg-m249 / CVE-2026-118764`, until P5-07. P5-04 demonstrated no application-runtime exploit path, but this is a real dependency and tooling/CI risk, not a false positive. Re-audit after SDK installation in P5-05; reassess and address it in P5-07. Do not introduce an unverified major-version override. P5-04.3 authorizes no dependency changes.
+6. **AWS and CORS:** Use the existing manually deployed backend and Cognito configuration. Current documented API CORS permits `http://localhost:3000`. Verify relevant localhost error behavior in P5-08; production HTTPS origin configuration and gateway-generated error-response CORS verification remain pending for P5-09. Any AWS configuration modification requires separate explicit operator approval. No proxy workaround, BFF, additional AWS resources, or upgrade to a paid AWS account plan is authorized.
+7. **Architecture:** Plan `/login` and `/admin/students`, while preserving the public playground and registration routes. The backend alone authorizes access. Send only access tokens to `GET /admin/students`, never ID or refresh tokens to the StructLab API. Treat `teachers` membership only as an untrusted UX hint. A dedicated authenticated listing adapter handles session acquisition, forced refresh, and bounded GET replay without changing generic API retry semantics. Do not add a global state-management library, BFF, authentication proxy, custom SRP cryptography, sixth structure tab, or playground rewrite.
+
+**Why**
+
+The selected SDK supplies the required SRP and new-password flows and permits explicit per-instance storage. Its smaller integration scope supports the submission deadline without infrastructure changes. The operator accepts its short remaining support window and internal retries in exchange for a strictly isolated memory-only lifecycle. These are project-specific, time-limited trade-offs, not a long-term SDK endorsement.
+
+**Session and authorization architecture**
+
+- Initialize the runtime and SDK only in the browser. Provide a deterministic unauthenticated server snapshot and referentially stable client snapshots. Protected routes render a neutral server shell with a client-side session gate; protected records must not enter server HTML or RSC payloads.
+- Keep access/ID/refresh tokens, canonical username, SDK metadata and references, challenge state, student records, and cursors private and in memory. Never put token values in public React snapshots, server props, server HTML, RSC payloads, URLs, logs, or telemetry. Do not use localStorage, sessionStorage, persistent cookies, IndexedDB, or persistent token/protected-data caches. Do not share sessions across tabs.
+- Client navigation preserves the session; hard reload clears it. Full-document departure and BFCache restoration must not restore obsolete authentication or protected data. Separate tabs have independent sessions. Public routes must remain usable without initializing authentication.
+- Supply explicit disposable memory storage to both `CognitoUserPool` and each manually constructed `CognitoUser`. Each attempt owns isolated SDK instances and storage; preserve the SDK's canonical username privately. Disposed storage is cleared, rejects or ignores late writes, and is never reused. Ignoring stale callbacks alone is insufficient because the SDK can write its cache before invoking the callback.
+- Guard operations with session generations, operation identity, and token revisions. Invalidation or application timeout retires the operation; obsolete callbacks and internal storage writes cannot publish credentials or restore a session. Late completion must not clear or overwrite a newer attempt.
+- Represent unauthenticated, signing-in, `NEW_PASSWORD_REQUIRED`, authenticated, refreshing, forbidden, recoverable authentication failure, expired, and immediate-local-logout transitions. For `NEW_PASSWORD_REQUIRED`, collect missing required attributes without modifying already-valued required attributes. Unsupported MFA, password-reset-required, and unexpected challenges exposed through application callbacks fail safely without application-initiated speculative authentication calls. SDK-managed device requests are subject to the dated device-tracking clarification below. Use generic errors that expose neither account existence nor raw SDK messages or sensitive attributes.
+- Logout immediately invalidates the generation; clears access, ID, and refresh tokens; disposes SDK storage; clears challenges and SDK references, student records, and pagination; and aborts pending protected API requests where supported. Stale sign-in, refresh, and listing completions cannot restore authentication or protected data. SDK work that cannot be cancelled remains isolated until completion.
+- Public `POST /students` remains independent of Cognito, sends `{ fullName, group }`, and contains no Authorization header. Public health calls also remain unauthenticated. Existing registration and playground behavior must not change.
+
+**Refresh and authorization policy**
+
+- Base renewal on access-token expiration, accounting for clock drift and a proposed 60-second safety window. Prefer on-demand renewal over periodic background refresh.
+- Force renewal with `refreshSession(refreshToken, callback)`; `getSession()` may return cached credentials and does not establish forced renewal. Maintain one refresh flight for the current generation, recording operation identity and token revision. Commit only a still-current result.
+- A protected GET records its generation and token revision. An observable first `401` triggers actual forced refresh, joins the appropriate in-flight refresh, or reuses an already renewed token when the rejected revision has been superseded. Replay that GET at most once. Never form a refresh/replay loop.
+- A second `401` invalidates the session only if its generation and token revision remain current. Definitive refresh-token invalidation requires reauthentication. Transient refresh failure produces a recoverable outcome without uncontrolled retries beyond the accepted SDK behavior.
+- `403`, network/CORS failures, timeout, abort, `429`, and `5xx` never trigger response-driven authentication refresh. A CORS-hidden HTTP error is a transport failure, not an observable `401`.
+- The documented listing outcomes are: missing/invalid token `401`, teacher access token `200`, teacher ID token `401`, and non-teacher access token `403`. A forbidden result clears protected data and does not refresh. Group hints never replace this backend decision.
+- Keep protected records and pagination session-scoped. Preserve opaque cursors, handle empty pages with a next cursor, and do not assume stable scan ordering or automatically fetch all records. Obsolete listing responses cannot repopulate cleared state.
+
+**Alternatives considered**
+
+- **AWS Amplify Auth v6:** Actively supported with configurable token storage, but audited Auth 6.21.2 uses a separate global `signInStore` backed by sessionStorage. Custom token storage does not isolate challenge persistence; per-context token providers do not isolate that global store. It fails this project's strict memory-only lifecycle requirements. No unsupported SDK monkey-patching or persistence fallback is accepted.
+- **AWS SDK v3 plus SRP:** Does not supply the complete high-level SRP flow on its own. No approved external SRP component was selected, and custom cryptography is outside scope.
+- **Cognito Managed Login with code/PKCE:** The existing callback does not target StructLab. Redirect and persistence behavior require a different session design, and AWS configuration changes are not approved.
+
+These alternatives are rejected for the current project requirements, not as universally insecure or unsuitable solutions.
+
+**Trade-offs and accepted risks**
+
+- Memory-only storage reduces persistence-related exposure but does not prevent active XSS or guarantee physical memory zeroization. Minimize secret reachability, avoid sensitive logging, and verify real SDK storage behavior.
+- Reload intentionally ends the local session; server-side code cannot determine the private browser session. Client navigation must preserve it without exposing credentials through React state.
+- Immediate local logout remains available offline, but does not provide remote revocation or terminate other devices. Issued access tokens retain their remaining validity.
+- The accepted SDK lifecycle requires the migration checkpoint above. Internal retry/cancellation limitations require bounded waiting, disposable storage, and race tests, not claims of network cancellation.
+- Minimatch acceptance ends at the P5-07 reassessment checkpoint. Deployment remains limited by documented CORS until separately approved P5-09 configuration; no frontend workaround is authorized.
+
+**Required implementation acceptance conditions**
+
+All items remain pending; design approval is not evidence of implementation verification:
+
+- Install the exact SDK and audit the resulting lockfile in P5-05. Confirm actual engine constraints and verify frontend Node 24 compatibility under [ADR-010](#adr-010-frontend-nodejs-24-runtime-standardization), which supersedes the Node 22 verification target only. Historical context: P5-04 reported a requirement of Node.js 22.22.2 or newer within the previous Node 22 target. Node 22 verification was not performed. Verify actual browser, Next.js, and React compatibility; the other authentication acceptance conditions remain separate.
+- Test actual selected-SDK memory-only behavior, per-attempt storage isolation, session generations, token revisions, late writes, and race conditions. Test login and `NEW_PASSWORD_REQUIRED`, required attributes, unsupported challenges, and sanitized failures.
+- Test single-flight refresh, true forced renewal, delayed `401`s, one-GET replay, excluded refresh triggers, terminal/transient refresh failures, logout, and stale protected requests.
+- Test SSR, hydration, client navigation, reload, tab isolation, full-document departure, and BFCache restoration. Run public registration and playground regression tests, a no-env production build, and production bundle-impact measurement.
+- Add mocked Cognito transport tests. The browser network guard must distinguish application navigation to `/admin/students` from protected API traffic. Automated tests must block every unmatched Cognito and deployed AWS request, not allow live fallback.
+- Perform live authentication verification only under separate approval, with synthetic-only accounts/data. Do not create, reset, disable, or modify any Cognito user for `NEW_PASSWORD_REQUIRED` testing without separate explicit operator approval.
+- Verify localhost error behavior in P5-08. Complete gateway-generated error-response CORS verification and separately approved production HTTPS origin configuration in P5-09. P5-09 deployment acceptance also requires verification that the actual deployed User Pool has device tracking disabled, as specified below; enabled or unverifiable tracking blocks acceptance pending resolution through separate operator approval. No AWS configuration change is authorized by this ADR alone.
+
+Historical baseline only, not new P5-04.3 verification: Vitest 522/522 PASS; Playwright 30/30 PASS; lint, typecheck, formatting, production build, and no-env production build PASS.
+
+**Deferred work and sources**
+
+P5-05/P5-06 implement and verify this design; P5-07 revisits minimatch; P5-08/P5-09 handle the verification and deployment gates above. Remote revocation/global sign-out remain outside v1. Establish migration ownership separately and, if the project continues after submission, complete migration before 2027-03-01, targeting 2027-02-15.
+
+- [Official SDK lifecycle announcement](https://github.com/aws-amplify/amplify-js/issues/14580), checked during P5-04 as of 2026-11-27.
+- [Exact SDK registry metadata](https://registry.npmjs.org/amazon-cognito-identity-js/6.3.22); audited SDK source commit `aed736250bf9ae963c6a21ef64c1f2f11ed49dbc` in [aws-amplify/amplify-js](https://github.com/aws-amplify/amplify-js/tree/aed736250bf9ae963c6a21ef64c1f2f11ed49dbc/packages/cognito-identity-js).
+- [Audited Amplify challenge store](https://github.com/aws-amplify/amplify-js/blob/a50674c2470c18020cd8b5f9154a86790b4d4721/packages/auth/src/client/utils/store/signInStore.ts).
+- [Minimatch advisory](https://github.com/advisories/GHSA-g3hv-75wg-m249).
+- [AWS challenge completion requirements](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_RespondToAuthChallenge.html) and [token revocation semantics](https://docs.aws.amazon.com/cognito/latest/developerguide/token-revocation.html).
+- Pinned backend [README](https://github.com/akio-q/struct-lab-backend/blob/ede047e8d2a2f188e5057e62ac0620dfb29c34b9/README.md), [frontend integration contract](https://github.com/akio-q/struct-lab-backend/blob/ede047e8d2a2f188e5057e62ac0620dfb29c34b9/docs/frontend-integration.md), and [manual deployment](https://github.com/akio-q/struct-lab-backend/blob/ede047e8d2a2f188e5057e62ac0620dfb29c34b9/docs/manual-deployment.md), especially lines 193–250, 431–441, 548–571, 628–643, and 710–724. Deployed settings must be distinguished from CDK reference defaults.
+
+### P5-05.2b clarification: Device tracking — 2026-11-27
+
+**Approval and implementation status**
+
+The operator explicitly approved all five clarifications below on 2026-11-27. They supplement ADR-009, which remains Accepted, without replacing or reopening its original seven decisions. P5-05.1 is complete, committed, and pushed. P5-05.2 stopped before adapter implementation; P5-05.2a completed manual device-tracking verification. This clarification resolves that device-policy blocker at the architecture-decision level only. The Cognito adapter remains pending; browser compatibility is not verified; runtime lifecycle and race-condition acceptance remain pending. P5-05.2b does not implement authentication or authorize AWS configuration changes.
+
+**Approved clarifications**
+
+1. **Device tracking remains disabled:** StructLab v1 requires the deployed Cognito User Pool to retain **Don't remember** device tracking. Remembered-device functionality is outside v1 scope. The absence of device-related SDK operations during ordinary authentication depends on this deployment configuration, not an unconditional adapter guarantee.
+2. **No application-initiated device operations:** Application code must not explicitly initiate device authentication, device registration or confirmation, device remembering, or device-status modification. Do not add device-management UI or another device-related authentication flow. Do not persist device credentials or metadata; all existing strict memory-only and per-attempt disposable-storage requirements continue to apply.
+3. **Accepted SDK limitation:** The selected SDK can automatically initiate device requests before application callbacks when Cognito returns the corresponding challenge or metadata. No supported SDK API capable of intercepting or disabling those internal paths was identified. This limitation is explicitly accepted for v1 under the manually verified disabled-device-tracking configuration. It is not permission to enable tracking or deliberately initiate device operations. The adapter must not claim unconditional prevention of SDK-managed device requests. Do not use unsupported SDK monkey-patching, private-method overrides, global production transport interception, or custom SRP cryptography. Unsupported challenges exposed through application callbacks must still fail safely. Disposing memory storage or rejecting callbacks cannot undo requests already issued or guarantee prevention of remote device-related side effects.
+4. **P5-09 deployment gate:** Before release, verify that the **actual deployed User Pool has device tracking disabled**. CDK reference defaults or source code alone are not evidence of deployed state. If tracking is enabled or its state cannot be verified, deployment acceptance remains blocked until the discrepancy is resolved through separate operator approval. The earlier manual observation does not remove this release gate.
+5. **Future security review:** Any proposal to enable device tracking requires separate explicit operator approval, a new authentication/security review, and reassessment of SDK-managed device operations and session/device-credential isolation. This clarification grants no approval for future AWS configuration changes.
+
+**Historical SDK diagnostic evidence — P5-05.2**
+
+The actual installed `amazon-cognito-identity-js@6.3.22` implementation was exercised with synthetic fixtures and mocked transport. Two of two scenarios reproduced device requests before any application callback:
+
+- `USER_SRP_AUTH` → `PASSWORD_VERIFIER` → `DEVICE_SRP_AUTH` (an additional `RespondToAuthChallenge`).
+- `USER_SRP_AUTH` → `PASSWORD_VERIFIER` → `ConfirmDevice` (after `NewDeviceMetadata`, before `onSuccess`).
+
+Both reported zero callbacks before the device request, zero unmatched network requests, and zero persistent-storage accesses. Real networking was blocked; SDK authentication methods were not mocked. These are historical P5-05.2 diagnostic results, not tests rerun in P5-05.2b, adapter acceptance, or proof of browser compatibility.
+
+Installed-package evidence, relative to `node_modules/amazon-cognito-identity-js/`: `src/CognitoUser.js:499–502` dispatches device authentication; `650–676` sends the device response; `511–562` confirms a new device before `onSuccess`. No supported interception/disabling control was identified in `index.d.ts:52–76,426–445` or `src/CognitoUserPool.js:28–60`.
+
+**Manual deployment evidence — P5-05.2a, 2026-11-27**
+
+The operator reported inspecting AWS Management Console, supplying a Console screenshot and explicitly confirming the inspected pool identity: region `eu-north-1`, User Pool `eu-north-1_5v0nXILuU`. Observed settings were:
+
+- Device tracking / Remember user devices: **Don't remember**.
+- MFA enforcement: **No MFA**.
+- Session tracking: **Disabled**.
+- Passwordless status: **Inactive**.
+- Available authentication choice: **Password**.
+
+This records operator-provided manual evidence, not independent AWS CLI verification or a fresh API inspection by the agent. No AWS configuration was modified. The observation is dated and specific to that pool; it does not establish that configuration cannot drift or that SDK-managed device requests are universally prevented.
+
+### P5-06.5c-F1 clarification: Durable recovery-failure boundary — 2026-11-29
+
+**Status:** Operator-approved narrow internal clarification of ADR-009, not a replacement decision.
+
+The A-01 diagnostic confirmed that a runtime subscriber can synchronously start explicit recovery
+while processing recoverable failure. Nested `refreshing` then hides the failure from later listing
+subscribers. Depending on registration order, old GETs could replay and retained rows/cursors resume.
+No shipped synchronous UI trigger, backend authorization bypass, cross-account disclosure or live
+AWS impact was established.
+
+The existing runtime owns an opaque Recovery Failure Epoch with a pure internal getter. Replace it
+only at an accepted recoverable-refresh failure, before settlement/publication/observers. Never
+restore an earlier value, including after recovery or session replacement. It is independent of
+generation, token revision and consumer operation/lifecycle identities, contains no credentials or
+records, and never enters React snapshots, UI results, URLs or persistence.
+
+Authenticated listing operations capture it before acquisition and recheck it throughout acquisition,
+dispatch/body completion, renewal/replay and private guarded publication. Controller route ownership
+observes changes before snapshot equality, records the boundary processed before reentrancy, clears
+operations/pages/cursor/progress/errors/retries and commits safe state before aborting old work.
+Old work remains retired after recovery. External recovery does not auto-list; controller-owned
+explicit recovery retains its first-page restart. Transient failure does **not** retire the renewable
+session. Existing subscriptions, single-flight, deadlines, safety window, terminal retirement and
+SDK-internal retries remain unchanged.
+
+The original six interleavings are permanent synthetic regressions; these are not actual-SDK/live
+evidence. See [F1 evidence](p5-06-5c-f1.md). The separately confirmed renewable-local-expiry ordering
+issue is outside this marker's approved scope and requires separate authorization. Remaining audit
+hardening and all live/release gates remain open. The historical P5-05 acceptance record is unchanged.
+
+### P5-06.5c-F2 clarification: Renewable local expiry — 2026-11-29
+
+**Status:** Operator-approved narrow generalization of F1's nonterminal invalidation mechanism.
+The original ADR-009 and dated F1 evidence remain historical records, not rewritten acceptance.
+
+A-09 confirmed that synchronous recovery from renewable `expired` can obscure that snapshot for
+later listing listeners, restoring previously accepted rows/cursor depending on subscriber order.
+No shipped synchronous UI trigger, backend bypass, cross-account disclosure or live AWS impact
+was established. Generalize the existing single marker to **ProtectedDataInvalidationEpoch** with
+pure internal `getProtectedDataInvalidationEpoch()`; do not retain a parallel failure-only marker.
+
+Both accepted recoverable-refresh failure and observed renewable access expiry replace the opaque
+symbol before observers. Expiry is established centrally once per current credential identity,
+before publication, from timer, credential use or entry to a new refresh flight. Repeated observation
+of that identity does not rotate/re-publish expiry. The latch resets on credential replacement or
+generation retirement; the durable epoch never resets. Positive remaining lifetime inside the
+60-second safety window is not expiry. Join an existing valid flight before inspecting its old
+possibly revoked handle; crossing old-token expiration during that flight is not another boundary.
+Previously blocked failed-renewal state already has its failure invalidation boundary.
+
+New-flight entry detects actual expiry even with delayed timers and rechecks generation/flight
+after reentrant expiry observers. Requested on-demand/explicit recovery can still proceed or join
+one nested flight; logout/replacement instead makes the outer request obsolete. A listing captured
+before the boundary, including its detecting operation, must retire without adopting a new epoch.
+A legitimate new operation after the boundary may acquire/join recovery. Controller-owned explicit
+recovery after processed expiry still restarts page one; external recovery stays idle. No new
+automatic GET/reacquisition/renewal loop, second renewal action or fresh-sign-in policy is introduced.
+
+F1's adapter, private-ticket and controller cleanup obligations now apply to both events. Generation,
+revision, controller lifecycle and operation identities remain distinct. SDK, clocks/drift, deadlines,
+safety window, generic transport, UI/public hooks, subscriptions and all release gates stay unchanged.
+See [F2 evidence](p5-06-5c-f2.md); this does not complete P5-06 or other audit hardening.
+
+## ADR-010: Frontend Node.js 24 runtime standardization
+
+**Status:** Accepted — 2026-11-28, with explicit operator approval
+
+**Context**
+
+The previous frontend target was Node.js 22.x, while local development and successful verification used Node 24.18.0. The teacher imposes no specific Node.js version. Historical P5-05.5a evidence under Node 24.18.0 and pnpm 11.14.0: Vitest 795/795 (54 files), Playwright 53/53, production browser smoke 3/3, normal/no-env/synthetic-config production builds, lint, typecheck and formatting all passed. These are prior-checkpoint observations, not evidence of an executed Node 24 CI workflow or a deployed Vercel runtime.
+
+**Decision**
+
+- Standardize the frontend on **Node.js 24.x** for local development, CI and future Vercel deployments. Set `package.json` `engines.node` to `24.x` and CI `node-version` to `24`. Keep pnpm pinned to **11.14.0**; do not change dependency versions. Node 24.18.0 is the currently verified local version, not an exact deployment patch pin.
+- Vercel supports Node.js 24.x. Future frontend project settings must target that major; no Vercel settings change, deployment trigger or actual deployment runtime verification is authorized or claimed here. That verification remains P5-09 work.
+- The separate backend AWS Lambda runtime remains **`nodejs22.x`**, with no backend code, infrastructure or deployment changes. Frontend and backend do not need identical Node majors.
+- **Node 22: NOT VERIFIED — SUPERSEDED as the frontend acceptance target by operator-approved Node 24 standardization.** Lack of testing is not evidence of incompatibility. This supersedes only ADR-009's frontend Node 22 verification checkpoint, not its seven original decisions, device-tracking clarification or remaining authentication acceptance conditions. Actual BFCache and separately approved live Cognito verification remain pending.
+
+**Consequences**
+
+One supported frontend major reduces environment divergence between development, CI and deployment. Minor/patch releases must satisfy the locked dependencies' engine constraints; the historical Node 22 dependency constraints remain valid package metadata. Future Node major-version changes require deliberate review and synchronized configuration/documentation rather than following a provider's default automatically.
+
+Source: [Vercel supported Node.js versions](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions), checked 2026-11-28; the provider lists 24.x and manages minor/patch updates within the selected major.
+
+## P5-05.6 acceptance clarification — 2026-11-28
+
+**P5-05 — COMPLETE WITH APPROVED VERIFICATION DEFERRALS.** The authoritative [acceptance record](p5-05-acceptance.md) records completed implementation, prior implementation-agent tests, the independent P5-05.5c PASS WITH LIMITATIONS source review (no independently executed suites), operator live Cognito sign-in acceptance and the P5-06 handoff.
+
+ADR-009's original seven decisions, its device-tracking clarification and ADR-010 above are preserved. Their dated pending statements describe those historical checkpoints, not the current closeout. ADR-009's full P5-05/P5-06 implementation scope remains incomplete: protected listing, HTTP integration, bounded 401 replay and backend authorization verification are P5-06 work.
+
+On 2026-11-28 the operator explicitly approved actual BFCache deferral to P5-08, live token-refresh deferral to P5-06 and live `NEW_PASSWORD_REQUIRED` deferral to P5-08. All three remain **NOT VERIFIED**; actual BFCache is a mandatory unresolved production-release gate, not waived. Account changes for challenge testing require separate explicit approval. Proceeding to P5-06 is permitted; production release is not authorized. Remaining browser/CORS, deployed device-tracking, updated GitHub Actions and Vercel Node 24 verification retain their pending statuses in the acceptance record. No infrastructure or account changes are authorized by this clarification.
+
+## P5-06.7 acceptance clarification — 2026-11-29
+
+**Status:** P5-06 implementation complete with qualified manual acceptance; P5-07 is next.
+The [P5-06 acceptance record](p5-06-acceptance.md) is authoritative for the
+operator's observed live listing, natural expiry and manual renewal, partial
+pagination and offline-recovery evidence limitations. This updates the dated
+P5-05.6 statement that live renewal was not yet verified; it does not rewrite
+the historical P5-05 record, prove network-level renewal details, authorize
+production release or waive any other ADR-009/ADR-010 condition.
+
+The P5-06.5d independent read-only review found **CR-1**: once local credential
+expiry is observed, moving the wall clock backward can make the same internal
+credential appear usable again. The shipped UI still requires explicit renewal;
+the backend's token-expiry check remains authoritative. No backend authorization
+issue was established. The operator explicitly approves deferring correction
+and deterministic offline verification of CR-1 to **P5-08 as a mandatory
+production release gate**, not as a permanent waiver. This is a dated
+acceptance disposition, not a change to runtime semantics or the P5-06.5c-F2
+clarification. **A-05 remains APPROVED DEFERRAL — P5-08**: manual retry is
+unchanged, with no claimed Retry-After/backoff compliance. Actual BFCache and
+live `NEW_PASSWORD_REQUIRED` remain NOT VERIFIED and mandatory under their
+existing approvals; account modifications require separate authorization.
+P5-07 minimatch/reduced-motion, P5-08/P5-09 CORS, P5-09 deployed Vercel Node 24
+and device tracking, updated Node 24 CI execution, and SDK migration ownership
+remain open. No AWS, backend or deployment decision changes here.
+
+## P5-07.6 acceptance clarification — 2026-11-29
+
+**Status:** P5-07 complete with operator-reported manual playground acceptance; [P5-07 acceptance](p5-07-acceptance.md) is authoritative for this checkpoint. This dated clarification does not rewrite prior P5-05/P5-06 decisions or evidence.
+
+The temporary minimatch advisory acceptance in ADR-009 ended with a lockfile-only compatible-parent remediation: minimatch 10.2.6 is absent; 11.0.9 and unaffected 3.1.5 remain. No unverified major override was used. Broader parent-supported transitive updates were accepted, including shadcn 4.23.1 and ts-morph 28.0.0. The three pre-existing ESLint-plugin peer-range exclusions are **not** resolved; the peer check exits 1.
+
+The existing array `AnimatePresence initial={false}` boundary now encompasses slots and items, preventing the documented first-render reduced-motion slot mismatch. The decorative initial normal-motion slot entrance was intentionally removed. Subsequent motion remains, and the LOW coupled slot-removal timing behavior is accepted as nonblocking after operator visual inspection, not removed. The regression's cold-navigation and diagnostic-timing limits remain. This is a narrow implementation/acceptance disposition, not a new architecture requirement.
+
+P5-08 — End-to-end verification — is next for Andrii under the unchanged roadmap. CR-1 and A-05 remain mandatory P5-08 gates without waiver; actual BFCache and live password challenge are unverified, with separate account-change approval required for the latter. P5-06 remains qualified, live multi-page pagination unverified, and all browser/CORS, CI, deployment, device-tracking and SDK-migration obligations remain. AWS stays on the Free Plan. **Production release is NOT AUTHORIZED.**

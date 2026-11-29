@@ -82,6 +82,66 @@ The stepper moves through frames. This gives one consistent model for:
 
 When an operation runs from an earlier frame, future frames are discarded before the new frames are appended.
 
+## Teacher sign-in boundary (P5-05)
+
+**P5-06.5c-F2 narrow clarification (historical implementation checkpoint):** internal listing lifetimes capture one runtime-owned opaque
+Protected Data Invalidation Epoch, generalizing F1's marker. It changes before accepted recoverable
+refresh failure or observed renewable local expiry publishes and never resets after recovery.
+Generation still identifies authentication retirement; revision still identifies credential replacement.
+The nonterminal boundary instead retires old listing operations,
+tickets and controller pages without disposing the renewable session. Existing notifications and
+point-of-use checks observe it independently of sanitized snapshots; controller clearing precedes
+old abort callbacks. No UI/public-hook/SDK/transport architecture changes. See the
+[ADR-009 clarification](decisions.md#p5-065c-f1-clarification-durable-recovery-failure-boundary--2026-11-29)
+and historical [F1 evidence](p5-06-5c-f1.md). The [F2 clarification/evidence](p5-06-5c-f2.md) records
+centralized once-per-current-credential expiry across timer, point-of-use and new renewal entry,
+including delayed timers. Benign refreshes and valid flights crossing old-token expiration remain
+distinct. The later independent P5-06.5d review found **CR-1**: after observed local expiry,
+backward wall-clock adjustment can make the same client credential identity appear usable again.
+The shipped listing gate still requires explicit renewal and server JWT expiry remains authoritative;
+this source-level limitation is **unresolved** and operator-deferred to P5-08 as a mandatory
+production release gate. See the [P5-06 acceptance record](p5-06-acceptance.md).
+
+P5-05 is **COMPLETE WITH APPROVED VERIFICATION DEFERRALS**; its [historical acceptance record](p5-05-acceptance.md) preserves the original sign-in evidence and gates. P5-06 protected HTTP integration, admin listing UI and audit hardening are implemented, with qualified operator-reported manual acceptance of teacher listing and renewal on 2026-11-29. Live multiple-page pagination and independent capture of offline failure traffic remain unverified. P5-07 is the next development stage. The [P5-06 acceptance record](p5-06-acceptance.md) is authoritative for current status; production release is not authorized.
+
+`/login` adds a public static server page with route metadata and a small client authentication flow. Its server/hydration shell contains no credential form; browser-only configuration validation and the existing sanitized `useAuth()` hook enable the form after hydration. Authentication is not initialized by the root layout, playground or registration. Transient form inputs never enter server props/RSC, URLs or persistent application storage. Client navigation preserves the private document session; reload clears it. Login UI does not authorize teacher access or fetch protected records; its **View Students** link is not an authorization gate. See [the authentication boundary](../src/lib/auth/README.md) for lifecycle, recovery and test contracts. Protected listing and HTTP replay are implemented as separate P5-06 boundaries.
+
+## Internal protected listing boundary (P5-06.2)
+
+`src/lib/api/authenticated-students.ts` connects private runtime credential capabilities to the
+existing single-request `listStudents` transport. Browser-only execution, bounded 401 replay,
+conditional authorization invalidation, cancellation/deadline guards and opaque publication
+tickets stay outside React and the generic client. See the [internal adapter contract](../src/lib/api/README.md)
+for P5-06.3's mandatory synchronous publication check and data-clearing obligations. No listing
+controller, hook, `/admin/students` page or login-navigation change was included in the P5-06.2 checkpoint; later P5-06 work added those consumers.
+
+## Route-scoped student listing (P5-06.3)
+
+`src/lib/students/listing-controller.ts` owns memory-only records/cursor pagination through a pure
+external-store factory and explicit browser activation. `useStudentListing()` exposes only immutable
+view snapshots and stable void actions using `useSyncExternalStore`; a post-hydration activation
+owns the one-shot initial load. Runtime invalidation clears data synchronously before old transport
+abort, and publication tickets are validated immediately before synchronous store commits.
+The [P5-06.4 consumer contract](../src/lib/students/README.md) documents Strict Mode ownership,
+explicit recovery, render gating, duplicate-ID row keys and pagination. The auth runtime,
+authenticated adapter and generic transport were unchanged in P5-06.3.
+
+## Protected student listing UI (P5-06.4)
+
+`/admin/students` is a static, account-independent server shell with neutral metadata; it never
+receives records, cursors, tickets or private runtime state. One hydrated client subtree owns the
+single `useStudentListing()` controller and subscribes to sanitized `useAuth()` only for local
+sign-out. No effect generates requests: `idle` plus usable authentication offers an explicit
+**Load Students** action, while activation owns only the guarded one-shot initial attempt. Rows,
+loaded-count and pagination render only for `ready`, `loading-more`, `empty`, `empty-more` and
+`error`; renewal, recovery, forbidden, expired and unauthenticated states suppress all protected
+content. The login panel exposes a fixed **View Students** link for every authenticated session,
+regardless of `teacherHint`; the backend alone authorizes the listing. A forbidden session offers
+immediate local sign-out followed by the normal `/login` sign-in path. The table is a focusable,
+labelled scroll region with scoped headers, escaped text, `Intl` dates, polite status updates and
+reduced-motion-safe loading indicators. Document, RSC and production prefetch traffic stay
+application requests; only same-origin API-shaped requests reach the protected endpoint.
+
 ## Planned folder structure
 
 ```text
@@ -284,6 +344,8 @@ Sections:
 - Removed links retract with `pathLength: 0`
 - Hidden panels pause playback and do not run animation loops
 
+For the array canvas, the existing `AnimatePresence initial={false}` boundary includes both slot backgrounds and items. On server render and first client hydration this suppresses the decorative initial slot fade/scale entrance, avoiding a reduced-motion preference mismatch; subsequent slot/item entrances, item layout and exits remain subject to the existing motion preference. Slots use `slot-N` keys, distinct from stable `array-item-N` item IDs. Capacity grows during dynamic overflow and can decrease visually when stepping or resetting backward across growth, not through a separate shrink operation. The shared presence boundary can briefly retain exiting slot backgrounds until an exiting item completes; P5-07 operator inspection reported no noticeable defect, and the behavior remains. See [P5-07 acceptance](p5-07-acceptance.md).
+
 ## Performance
 
 - `MotionProvider` wraps the app in `LazyMotion` with `strict` and loads the `domMax` feature bundle asynchronously, so layout and animation features stay off the critical path.
@@ -337,12 +399,14 @@ CI lives in `.github/workflows/ci.yml`. It runs on every pull request targeting 
 
 ## Deployment
 
-The app is designed for Vercel with no environment variables for v1. `/` is prerendered as static content, so no runtime services or secrets are involved.
+The app targets Vercel. The prerendered public playground works without AWS integration configuration. Functional registration requires the public API URL; Cognito sign-in requires its public identifiers. These build-time values are not secrets. Production environment setup and acceptance remain P5-09 work.
 
 - Framework preset: Next.js
 - Install command: `pnpm install --frozen-lockfile`
 - Build command: `pnpm build`
-- Node version: 22.x
+- Node version: 24.x
 - `packageManager` pins pnpm 11.14.0
+
+The supported frontend major is Node.js 24.x across local development, CI and future Vercel deployments; the currently verified local version is 24.18.0. The separate backend AWS Lambda runtime remains `nodejs22.x`. [ADR-010](decisions.md#adr-010-frontend-nodejs-24-runtime-standardization) supersedes the unperformed frontend Node 22 verification checkpoint, not pending BFCache, live refresh/password-challenge or P5-09 deployment acceptance. Updated GitHub Actions execution remains unverified.
 
 `main` deploys to production and every other branch produces a preview deployment. CI verifies code quality but never deploys. See [Deployment](deployment.md) for setup, previews, rollback, and troubleshooting.
