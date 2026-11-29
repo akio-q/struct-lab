@@ -14,7 +14,10 @@ export default defineConfig({
   reporter: [["list"], ["html", { open: "never" }]],
   use: {
     baseURL,
-    trace: "on-first-retry",
+    // A-02: Playwright traces can retain synthetic bearer/refresh tokens and
+    // authentication request bodies. Keep automatic trace capture disabled;
+    // retries, guards, service-worker blocking and reporters are unchanged.
+    trace: "off",
     serviceWorkers: "block",
   },
   projects: [

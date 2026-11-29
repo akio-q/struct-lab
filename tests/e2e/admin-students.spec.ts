@@ -636,19 +636,33 @@ test("real client RSC navigation to the protected route is application traffic, 
   await expect(page.getByRole("heading", { level: 1, name: "Structure Playground" })).toBeVisible()
   const observed = observeAdminTraffic(page, baseURL!)
 
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate((href) => {
-          const next = Reflect.get(window, "next") as
-            { router?: { push(href: string): void } } | undefined
-          next?.router?.push(href)
-        }, PROTECTED_ADMIN_PATHNAME)
-        return new URL(page.url()).pathname
-      },
-      { timeout: 10_000 },
-    )
-    .toBe(PROTECTED_ADMIN_PATHNAME)
+  // A-04: wait for the real router, register the RSC observation, then issue
+  // exactly one navigation. The previous expect.poll re-invoked router.push on
+  // every sample, which could overlap navigations and make traffic ambiguous.
+  await page.waitForFunction(() => {
+    const next = Reflect.get(window, "next") as { router?: { push?: unknown } } | undefined
+    return typeof next?.router?.push === "function"
+  })
+  const rsc = page.waitForResponse(
+    (response) => {
+      const url = new URL(response.url())
+      return (
+        url.origin === baseURL &&
+        url.pathname === PROTECTED_ADMIN_PATHNAME &&
+        response.request().headers()["rsc"] === "1"
+      )
+    },
+    { timeout: 10_000 },
+  )
+  await page.evaluate((href) => {
+    const next = Reflect.get(window, "next") as
+      { router?: { push(href: string): void } } | undefined
+    next?.router?.push(href)
+  }, PROTECTED_ADMIN_PATHNAME)
+  await page.waitForURL(new RegExp(`${PROTECTED_ADMIN_PATHNAME}$`))
+  const response = await rsc
+  expect(response.status()).toBe(200)
+  expect(response.request().headers()["rsc"]).toBe("1")
 
   await expect(page.getByRole("heading", { level: 1, name: "Students" })).toBeVisible()
   await expect(page.getByRole("link", { name: "Teacher Sign-In", exact: true })).toBeVisible()
