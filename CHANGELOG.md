@@ -6,11 +6,13 @@ All notable changes to StructLab are documented here. This project uses [Semanti
 
 ### Added
 
-- Browser-only teacher Cognito SRP sign-in at `/login`, memory-only per-document sessions, local logout and `NEW_PASSWORD_REQUIRED` support. Protected student listing and HTTP 401 replay remain P5-06 work.
+- Browser-only teacher Cognito SRP sign-in at `/login`, memory-only per-document sessions, local logout and `NEW_PASSWORD_REQUIRED` support.
+- P5-06 protected `/admin/students` listing, session-scoped pagination, authenticated adapter with bounded first-401 GET replay, and recovery/expiry invalidation. Implementation is complete; manual acceptance is qualified and production release is not authorized.
 
 ### Documentation
 
 - [P5-05 acceptance and handoff](docs/p5-05-acceptance.md): COMPLETE WITH APPROVED VERIFICATION DEFERRALS, prior offline verification, independent PASS WITH LIMITATIONS review, operator live sign-in acceptance and mandatory pending release gates. This is not production release authorization.
+- [P5-06 acceptance and handoff](docs/p5-06-acceptance.md): operator-reported local live listing and renewal, partial live pagination coverage, the unresolved CR-1/A-05 P5-08 release gates, and remaining independent-review limitations. P5-07 is next; no deployment is authorized.
 
 ### Tooling
 

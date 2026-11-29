@@ -84,7 +84,7 @@ When an operation runs from an earlier frame, future frames are discarded before
 
 ## Teacher sign-in boundary (P5-05)
 
-**P5-06.5c-F2 narrow clarification:** internal listing lifetimes capture one runtime-owned opaque
+**P5-06.5c-F2 narrow clarification (historical implementation checkpoint):** internal listing lifetimes capture one runtime-owned opaque
 Protected Data Invalidation Epoch, generalizing F1's marker. It changes before accepted recoverable
 refresh failure or observed renewable local expiry publishes and never resets after recovery.
 Generation still identifies authentication retirement; revision still identifies credential replacement.
@@ -96,11 +96,15 @@ old abort callbacks. No UI/public-hook/SDK/transport architecture changes. See t
 and historical [F1 evidence](p5-06-5c-f1.md). The [F2 clarification/evidence](p5-06-5c-f2.md) records
 centralized once-per-current-credential expiry across timer, point-of-use and new renewal entry,
 including delayed timers. Benign refreshes and valid flights crossing old-token expiration remain
-distinct. This does not complete all P5-06.5c hardening or authorize live acceptance/release.
+distinct. The later independent P5-06.5d review found **CR-1**: after observed local expiry,
+backward wall-clock adjustment can make the same client credential identity appear usable again.
+The shipped listing gate still requires explicit renewal and server JWT expiry remains authoritative;
+this source-level limitation is **unresolved** and operator-deferred to P5-08 as a mandatory
+production release gate. See the [P5-06 acceptance record](p5-06-acceptance.md).
 
-P5-05 is **COMPLETE WITH APPROVED VERIFICATION DEFERRALS**. See the authoritative [acceptance record](p5-05-acceptance.md) for offline evidence, independent review, operator live sign-in acceptance and remaining release gates. P5-06.1–P5-06.4 protected HTTP integration and the admin listing UI are implemented; live teacher authorization and the independent audit remain P5-06.6/P5-06.5. This status does not authorize production release.
+P5-05 is **COMPLETE WITH APPROVED VERIFICATION DEFERRALS**; its [historical acceptance record](p5-05-acceptance.md) preserves the original sign-in evidence and gates. P5-06 protected HTTP integration, admin listing UI and audit hardening are implemented, with qualified operator-reported manual acceptance of teacher listing and renewal on 2026-11-29. Live multiple-page pagination and independent capture of offline failure traffic remain unverified. P5-07 is the next development stage. The [P5-06 acceptance record](p5-06-acceptance.md) is authoritative for current status; production release is not authorized.
 
-`/login` adds a public static server page with route metadata and a small client authentication flow. Its server/hydration shell contains no credential form; browser-only configuration validation and the existing sanitized `useAuth()` hook enable the form after hydration. Authentication is not initialized by the root layout, playground or registration. Transient form inputs never enter server props/RSC, URLs or persistent application storage. Client navigation preserves the private document session; reload clears it. Login UI does not authorize teacher access, fetch protected records or redirect to a protected route. See [the authentication boundary](../src/lib/auth/README.md) for lifecycle, recovery and test contracts. Protected listing and HTTP replay remain P5-06 work.
+`/login` adds a public static server page with route metadata and a small client authentication flow. Its server/hydration shell contains no credential form; browser-only configuration validation and the existing sanitized `useAuth()` hook enable the form after hydration. Authentication is not initialized by the root layout, playground or registration. Transient form inputs never enter server props/RSC, URLs or persistent application storage. Client navigation preserves the private document session; reload clears it. Login UI does not authorize teacher access or fetch protected records; its **View Students** link is not an authorization gate. See [the authentication boundary](../src/lib/auth/README.md) for lifecycle, recovery and test contracts. Protected listing and HTTP replay are implemented as separate P5-06 boundaries.
 
 ## Internal protected listing boundary (P5-06.2)
 
@@ -109,7 +113,7 @@ existing single-request `listStudents` transport. Browser-only execution, bounde
 conditional authorization invalidation, cancellation/deadline guards and opaque publication
 tickets stay outside React and the generic client. See the [internal adapter contract](../src/lib/api/README.md)
 for P5-06.3's mandatory synchronous publication check and data-clearing obligations. No listing
-controller, hook, `/admin/students` page or login-navigation change is implemented in this checkpoint.
+controller, hook, `/admin/students` page or login-navigation change was included in the P5-06.2 checkpoint; later P5-06 work added those consumers.
 
 ## Route-scoped student listing (P5-06.3)
 
@@ -120,7 +124,7 @@ owns the one-shot initial load. Runtime invalidation clears data synchronously b
 abort, and publication tickets are validated immediately before synchronous store commits.
 The [P5-06.4 consumer contract](../src/lib/students/README.md) documents Strict Mode ownership,
 explicit recovery, render gating, duplicate-ID row keys and pagination. The auth runtime,
-authenticated adapter and generic transport are unchanged.
+authenticated adapter and generic transport were unchanged in P5-06.3.
 
 ## Protected student listing UI (P5-06.4)
 

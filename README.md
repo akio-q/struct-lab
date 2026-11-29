@@ -27,6 +27,8 @@ v1.0.0 is released. All five structures are complete.
 
 See the [roadmap](docs/roadmap.md) for the full plan and the [changelog](CHANGELOG.md) for release contents.
 
+Post-v1 integration: P5-06 protected student listing is **implementation complete with qualified manual acceptance** (2026-11-29). Live multi-page pagination and other release checks remain open; production release is **not authorized**. See the [P5-06 acceptance record](docs/p5-06-acceptance.md). P5-07 is the next development stage.
+
 ## Requirements
 
 - Node.js 24.x (currently verified locally: 24.18.0)
@@ -64,7 +66,7 @@ No environment variables are required for the playground. The public, non-secret
 
 ### Teacher sign-in
 
-Teacher sign-in is implemented at `/login` using browser-only Cognito SRP. The `NEW_PASSWORD_REQUIRED` challenge is supported. Sessions are memory-only: a reload clears authentication, and tokens are not written to persistent browser storage. P5-05 is **COMPLETE WITH APPROVED VERIFICATION DEFERRALS**; operator-reported live sign-in acceptance passed on 2026-11-28. The admin student list and protected HTTP integration remain P5-06 work. Actual BFCache, live refresh and live password-challenge verification remain pending; production release is not authorized. See the authoritative [P5-05 acceptance record](docs/p5-05-acceptance.md). Automated tests use synthetic fixtures and do not contact AWS.
+Teacher sign-in is implemented at `/login` using browser-only Cognito SRP. The `NEW_PASSWORD_REQUIRED` challenge is supported in code but has not been live-verified. Sessions are memory-only: a reload clears authentication, and tokens are not written to persistent browser storage. P5-05 is **COMPLETE WITH APPROVED VERIFICATION DEFERRALS**; see its [historical acceptance record](docs/p5-05-acceptance.md). The P5-06 protected `/admin/students` listing and HTTP integration are implemented. On 2026-11-29 the operator reported successful local live teacher listing, natural expiry and manual renewal; live multi-page pagination and independently captured offline failure traffic remain unverified. CR-1 clock-rollback credential usability and A-05 retry policy are deferred to P5-08 as mandatory release gates, alongside actual BFCache and live password-challenge verification. Production release is not authorized; see the authoritative [P5-06 acceptance record](docs/p5-06-acceptance.md). Automated tests use synthetic fixtures and do not contact AWS.
 
 ### Public student registration & health
 

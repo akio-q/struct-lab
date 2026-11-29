@@ -2,8 +2,8 @@
 
 `authenticated-students.ts` connects the private per-document Authentication Runtime to
 `listStudents(accessToken, options)`. It is **not** a controller, React hook, UI action, page,
-authorization gate or authentication flow. Only the future private listing controller should
-consume it. No public route initializes authentication through this module. Imports and adapter
+authorization gate or authentication flow. Only the private listing controller consumes it.
+No public route initializes authentication through this module. Imports and adapter
 construction are side-effect-free; execution without a browser fails without creating a runtime,
 loading the SDK or making a request.
 
@@ -28,7 +28,7 @@ list; `teacherHint` is never consulted.
   expired/terminal sessions). `forbidden` is the backend-derived authorization outcome.
 - `failure` contains only `{ error: { kind, status } }`. No raw errors, gateway messages/bodies,
   causes, headers, credentials, SDK objects, identities or generation/revision details are returned.
-  Future UI selects fixed safe copy from these fields.
+  The listing UI selects fixed safe copy from these fields.
 - `createAuthenticatedStudentsAdapter` is an internal dependency-injection seam for deterministic
   tests, not a UI capability or a new runtime owner.
 
@@ -84,6 +84,13 @@ new post-boundary operation may join that flight or acquire from renewable expir
 is detected synchronously during a capability read before dispatch, no automatic renewal starts.
 Controller data stays cleared; subsequent eligible listing uses a new first-page operation.
 
+**CR-1 qualification (unresolved, P5-08 release gate):** after observed expiry,
+a backward wall-clock adjustment can make the same internal credential appear
+usable again. The shipped controller does not initiate a listing from its
+expired/recovery-required gate; the backend's JWT expiry remains authoritative.
+This is not a claim that all internal callers are safe after clock rollback.
+See the [P5-06 acceptance record](../../../docs/p5-06-acceptance.md).
+
 Each GET has its own bounded deadline covering fetch, error/success body consumption and result
 delivery. Both wall and monotonic elapsed time are checked on completion; delayed timer delivery
 cannot authorize late status processing. Cancellation, retirement and expiry beat late responses.
@@ -117,11 +124,12 @@ the existing synchronous runtime invalidation boundary and clear already-publish
 on retirement/forbidden. A ticket is a point-of-publication check, not automatic revocation of a
 previously read page or a substitute for clearing controller state. Keep records/cursors only in
 private browser memory, never persistence, URLs, SSR props or RSC. Render untrusted student text
-with framework escaping, never raw HTML. No controller or admin UI is implemented here.
+with framework escaping, never raw HTML. The controller and admin UI were implemented in later
+P5-06 checkpoints.
 
 The P5-06.3 route-scoped controller and React hook now implement this consumption boundary without
 changing the adapter. See the [P5-06.4 UI consumer contract](../students/README.md) for activation,
-synchronous clearing, guarded commits, recovery and mandatory render gating. No admin UI is wired yet.
+synchronous clearing, guarded commits, recovery and mandatory render gating. The admin UI is now wired.
 
 ## Evidence and limitations
 
@@ -131,13 +139,17 @@ and low-level client with controlled synthetic attempts, clocks, promises and HT
 Unmatched transports and persistent-storage accesses fail closed. Existing actual-SDK tests
 remain separate evidence; synthetic tests do not demonstrate live Cognito/backend authorization.
 
-Actual admin-route integration remains pending P5-06.4/P5-06.5; browser redirect limitation
-comparison remains P5-06.5. Live refresh remains P5-06; actual BFCache (mandatory release gate)
-and live `NEW_PASSWORD_REQUIRED` remain P5-08. Minimatch and the array reduced-motion warning
-remain P5-07; gateway CORS remains P5-08/P5-09; Vercel Node 24 and deployed device tracking
-remain P5-09. AWS remains Free Plan. Production release is not authorized.
+Admin-route integration and audit hardening are implemented; A-07's browser redirect
+comparison remains scenario-limited. Operator-observed live renewal and listing in P5-06
+have the [acceptance record's](../../../docs/p5-06-acceptance.md) qualifications;
+multiple-page live pagination and independent offline failure capture remain unverified.
+CR-1 and A-05 remain P5-08 production gates, as do actual BFCache and live
+`NEW_PASSWORD_REQUIRED`. Minimatch and the array reduced-motion warning remain P5-07;
+gateway CORS remains P5-08/P5-09; Vercel Node 24 and deployed device tracking remain
+P5-09. AWS remains Free Plan. Production release is not authorized.
 
 Memory-only capability checks do not prevent active XSS or guarantee physical zeroization.
 Transport abort and authentication retirement cannot cancel every SDK/network operation or revoke
 issued JWTs. Existing browser and test-server guards are unchanged and are not universal egress
-sandboxes; see the authoritative [P5-05 acceptance record](../../../docs/p5-05-acceptance.md).
+sandboxes; see the current [P5-06 acceptance record](../../../docs/p5-06-acceptance.md)
+and historical [P5-05 acceptance record](../../../docs/p5-05-acceptance.md).

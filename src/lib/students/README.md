@@ -177,9 +177,10 @@ refresh loop, token-expiry algorithm or authentication deadline is introduced.
 5. Do not add an effect that calls load/retry on every auth/view transition. Activation already owns
    one guarded initial attempt; later retries/restarts/recovery are explicit actions.
 6. Apply accessible table/heading semantics, labelled controls, polite async status announcements,
-   visible keyboard focus, long-text handling and reduced-motion behavior in the later UI review.
-   P5-06.4 implements this route, its RSC/prefetch-safe neutral shell and its synthetic browser
-   integration; live teacher authorization/refresh and the independent audit remain later gates.
+   visible keyboard focus, long-text handling and reduced-motion behavior in the implemented UI.
+   P5-06.4 implemented this route, its RSC/prefetch-safe neutral shell and its synthetic browser
+   integration; later audit hardening and operator-reported manual acceptance are recorded in
+   the [P5-06 acceptance record](../../../docs/p5-06-acceptance.md).
 
 ## Verification and unresolved gates
 
@@ -189,9 +190,15 @@ publication gaps, reentrant expiration, cursor forwarding, logout/renewal/replay
 SSR/hydration, listener cleanup and fail-closed persistent-storage/network guards. They are not live
 authorization, Cognito renewal, actual BFCache or deployed CORS evidence.
 
-Live teacher authorization/refresh → **P5-06.6**; independent audit and browser redirect comparison →
-**P5-06.5**; live `NEW_PASSWORD_REQUIRED` and actual BFCache (mandatory release gate) → **P5-08**;
-minimatch and array reduced-motion hydration warning → **P5-07**; gateway CORS → **P5-08/P5-09**;
-Vercel Node 24 and deployed device tracking → **P5-09**. AWS remains Free Plan.
+P5-06 implementation is complete with qualified operator-reported local manual acceptance
+of teacher listing and renewal. Multiple-page live pagination and independent capture of the
+offline failure request remain unverified. CR-1 (clock-rollback credential usability) is
+unresolved and operator-deferred to P5-08 as a mandatory production release gate; the
+shipped controller's expired state still requires explicit renewal. A-05 Retry-After/backoff,
+live `NEW_PASSWORD_REQUIRED` and actual BFCache (mandatory release gate) remain P5-08;
+minimatch and array reduced-motion hydration warning → **P5-07** (next); gateway CORS →
+**P5-08/P5-09**; Vercel Node 24 and deployed device tracking → **P5-09**.
+See the [P5-06 acceptance record](../../../docs/p5-06-acceptance.md) for the
+independent-review limitations. AWS remains Free Plan.
 Production release is not authorized. Memory-only clearing does not prevent active XSS, guarantee
 physical zeroization or browser-frame erasure, cancel all SDK transport, or remotely revoke JWTs.

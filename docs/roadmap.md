@@ -564,15 +564,15 @@ git push origin main --tags
 
 ## Backend integration checkpoints (post-v1.0.0)
 
-The historical release plan above remains unchanged. Current authentication evidence and the detailed remaining gates live in the authoritative [P5-05 acceptance record](p5-05-acceptance.md).
+The historical release plan above remains unchanged. Current protected-listing status and release gates live in the authoritative [P5-06 acceptance record](p5-06-acceptance.md); the [P5-05 record](p5-05-acceptance.md) preserves the preceding authentication checkpoint.
 
 - [x] **P5-05 — COMPLETE WITH APPROVED VERIFICATION DEFERRALS** (2026-11-28): authentication implementation, independent review and currently authorized manual acceptance. Not production release authorization.
-- [ ] **P5-06 — Protected Student Listing** (next): F-02 navigation/API classification, credential integration, pagination, bounded first-401 GET replay, backend authorization and live token refresh.
-- [ ] **P5-07 — Navigation and security hardening**: minimatch advisory and array-canvas reduced-motion hydration warning.
-- [ ] **P5-08 — End-to-end verification**: actual BFCache (mandatory unresolved release gate), live password challenge subject to separate account-change approval, remaining browsers and gateway error CORS.
+- [x] **P5-06 — Protected Student Listing** (2026-11-29): implementation complete with qualified operator-reported manual acceptance. Initial teacher listing and manual renewal passed; live multiple-page pagination and independently captured offline failure traffic remain unverified. Independent review returned PASS WITH LIMITATIONS; CR-1 remains unresolved and explicitly deferred to P5-08 as a mandatory release gate. This is not production release authorization.
+- [ ] **P5-07 — Navigation and security hardening** (next): minimatch advisory and array-canvas reduced-motion hydration warning.
+- [ ] **P5-08 — End-to-end verification**: correct and verify CR-1 clock-rollback credential usability; complete A-05 Retry-After/backoff policy (APPROVED DEFERRAL — P5-08); actual BFCache (mandatory unresolved release gate); live password challenge subject to separate account-change approval; remaining browsers and localhost/gateway error CORS.
 - [ ] **P5-09 — Frontend deployment**: actual Vercel Node 24 runtime, approved production HTTPS origin/CORS, deployed device-tracking gate, environment documentation and final release verification.
 
-The operator approved BFCache/password-challenge deferral to P5-08 and live-refresh deferral to P5-06 on 2026-11-28; none is marked passed. Updated Node 24 GitHub Actions execution remains unverified. SDK support ends 2027-03-01; continued-operation migration target is 2027-02-15, owner unassigned.
+The operator approved BFCache/password-challenge deferral to P5-08 and live-refresh deferral to P5-06 on 2026-11-28. Live renewal was subsequently observed during P5-06 manual acceptance, with the [recorded evidence limits](p5-06-acceptance.md); BFCache and the live challenge remain NOT VERIFIED. On 2026-11-29 the operator additionally approved CR-1 deferral to P5-08 as a mandatory production gate. Updated Node 24 GitHub Actions execution remains unverified. SDK support ends 2027-03-01; continued-operation migration target is 2027-02-15, owner unassigned. Production release remains NOT AUTHORIZED.
 
 ## Original v1 deferred scope (historical)
 

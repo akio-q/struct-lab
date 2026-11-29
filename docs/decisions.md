@@ -132,6 +132,9 @@ Team context lives in versioned project documentation rather than a shared chat 
 
 **Implementation status:** Pending P5-05 and P5-06
 
+This is the original 2026-11-27 decision-stage status; the current P5-06
+implementation/manual-acceptance status is recorded in the [P5-06.7 closeout](#p5-067-acceptance-clarification--2026-11-29).
+
 **Context**
 
 P5-04 audited authentication against frontend commit `b30050b3113e379729297e55e31a4de530110b8c` and backend commit `ede047e8d2a2f188e5057e62ac0620dfb29c34b9`. The operator manually approved all seven decisions below in P5-04.3. Explicit acceptance of the SDK lifecycle and SDK-internal retries resolves the audit's design-level BLOCKED verdict; implementation acceptance remains pending. No SDK installation, integration, or production-build compatibility is implied.
@@ -342,3 +345,29 @@ Source: [Vercel supported Node.js versions](https://vercel.com/docs/functions/ru
 ADR-009's original seven decisions, its device-tracking clarification and ADR-010 above are preserved. Their dated pending statements describe those historical checkpoints, not the current closeout. ADR-009's full P5-05/P5-06 implementation scope remains incomplete: protected listing, HTTP integration, bounded 401 replay and backend authorization verification are P5-06 work.
 
 On 2026-11-28 the operator explicitly approved actual BFCache deferral to P5-08, live token-refresh deferral to P5-06 and live `NEW_PASSWORD_REQUIRED` deferral to P5-08. All three remain **NOT VERIFIED**; actual BFCache is a mandatory unresolved production-release gate, not waived. Account changes for challenge testing require separate explicit approval. Proceeding to P5-06 is permitted; production release is not authorized. Remaining browser/CORS, deployed device-tracking, updated GitHub Actions and Vercel Node 24 verification retain their pending statuses in the acceptance record. No infrastructure or account changes are authorized by this clarification.
+
+## P5-06.7 acceptance clarification — 2026-11-29
+
+**Status:** P5-06 implementation complete with qualified manual acceptance; P5-07 is next.
+The [P5-06 acceptance record](p5-06-acceptance.md) is authoritative for the
+operator's observed live listing, natural expiry and manual renewal, partial
+pagination and offline-recovery evidence limitations. This updates the dated
+P5-05.6 statement that live renewal was not yet verified; it does not rewrite
+the historical P5-05 record, prove network-level renewal details, authorize
+production release or waive any other ADR-009/ADR-010 condition.
+
+The P5-06.5d independent read-only review found **CR-1**: once local credential
+expiry is observed, moving the wall clock backward can make the same internal
+credential appear usable again. The shipped UI still requires explicit renewal;
+the backend's token-expiry check remains authoritative. No backend authorization
+issue was established. The operator explicitly approves deferring correction
+and deterministic offline verification of CR-1 to **P5-08 as a mandatory
+production release gate**, not as a permanent waiver. This is a dated
+acceptance disposition, not a change to runtime semantics or the P5-06.5c-F2
+clarification. **A-05 remains APPROVED DEFERRAL — P5-08**: manual retry is
+unchanged, with no claimed Retry-After/backoff compliance. Actual BFCache and
+live `NEW_PASSWORD_REQUIRED` remain NOT VERIFIED and mandatory under their
+existing approvals; account modifications require separate authorization.
+P5-07 minimatch/reduced-motion, P5-08/P5-09 CORS, P5-09 deployed Vercel Node 24
+and device tracking, updated Node 24 CI execution, and SDK migration ownership
+remain open. No AWS, backend or deployment decision changes here.

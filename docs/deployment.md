@@ -4,7 +4,7 @@ StructLab is a Next.js App Router application with a public playground, registra
 
 ## Target
 
-Vercel is the reference host. The repository contains no `vercel.json`. The defaults below describe the frontend build; production integration environment setup and acceptance remain P5-09 work. The [P5-05 acceptance record](p5-05-acceptance.md) tracks mandatory pending release gates; authentication closeout does not authorize production release.
+Vercel is the reference host. The repository contains no `vercel.json`. The defaults below describe the frontend build; production integration environment setup and acceptance remain P5-09 work. P5-06 protected listing implementation has qualified local manual acceptance, **not** production or deployment approval. The [P5-06 acceptance record](p5-06-acceptance.md) tracks current mandatory release gates; the [P5-05 record](p5-05-acceptance.md) preserves the earlier authentication checkpoint.
 
 | Setting         | Value                               |
 | --------------- | ----------------------------------- |
@@ -39,6 +39,8 @@ Vercel creates a production deployment from `main` and a preview deployment for 
 The public playground requires no AWS integration configuration. Registration requires `NEXT_PUBLIC_API_BASE_URL`; teacher sign-in requires `NEXT_PUBLIC_COGNITO_REGION`, `NEXT_PUBLIC_COGNITO_USER_POOL_ID` and `NEXT_PUBLIC_COGNITO_CLIENT_ID`. These are public build-time values, not secrets; never supply a client secret. For local overrides, copy `.env.example` to `.env.local`; that file is gitignored and must not be committed.
 
 Production configuration in **Project → Settings → Environment Variables** for the relevant environments (Production, Preview, Development) remains P5-09 work, together with actual Vercel Node 24 runtime verification, production HTTPS origin/CORS approval, gateway error CORS, deployed Cognito device-tracking verification and final release acceptance. No Vercel or AWS settings are changed by this documentation checkpoint.
+
+Before any production release, P5-08 must also correct and verify CR-1 (clock-rollback credential usability), complete the approved A-05 Retry-After/backoff deferral, verify actual BFCache restoration and live `NEW_PASSWORD_REQUIRED` under its existing account-change approval rule, and address remaining browser/localhost error-CORS verification. Operator-reported P5-06 live listing and renewal do not close those gates or prove multiple-page live pagination. Updated Node 24 GitHub Actions execution and SDK migration ownership remain open; see [P5-06 acceptance](p5-06-acceptance.md).
 
 ## Continuous integration and deployment
 
@@ -105,3 +107,4 @@ Update the repository links if the canonical URL changes.
 - [Architecture](architecture.md) — system design and visual specification
 - [Collaboration conventions](conventions.md) — branches, commits, and quality gates
 - [Contributing](contributing.md) — local setup and pull request flow
+- [P5-06 acceptance](p5-06-acceptance.md) — qualified manual results and mandatory release gates
