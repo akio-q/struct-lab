@@ -53,6 +53,12 @@ export function shortLivedSyntheticTokens(lifetimeSeconds: number) {
 export interface ExpectedAdminReply {
   /** Exact decoded cursor; null means the parameter must be absent. */
   readonly cursor: string | null
+  /**
+   * Exact synthetic access token required as the bearer credential. Omitted
+   * means only a synthetic access-token-shaped bearer is required. Compared
+   * as a full bearer value; never retained in diagnostics or reports.
+   */
+  readonly accessToken?: string
   readonly status?: number
   readonly body?: unknown
   /** Abort the browser request instead of fulfilling it (network failure). */
@@ -82,6 +88,13 @@ function isSyntheticAccessToken(authorization: string | undefined): boolean {
   }
 }
 
+/** Exact bearer comparison when expected; shape-only otherwise. Never logs the value. */
+function authorizationMatches(authorization: string | undefined, expected?: string): boolean {
+  return expected === undefined
+    ? isSyntheticAccessToken(authorization)
+    : authorization === `Bearer ${expected}`
+}
+
 /**
  * Classifier-aware protected API mock for `/admin/students`.
  *
@@ -92,6 +105,7 @@ function isSyntheticAccessToken(authorization: string | undefined): boolean {
 export async function mockAdminStudents(page: Page, applicationOrigin: string) {
   const expected: ExpectedAdminReply[] = []
   const requests: RecordedAdminRequest[] = []
+  const tokenMatches: boolean[] = []
   const violations: string[] = []
   const unexpected: string[] = []
 
@@ -117,11 +131,6 @@ export async function mockAdminStudents(page: Page, applicationOrigin: string) {
     const limit = url.searchParams.get("limit")
     requests.push({ method: request.method(), cursor, limit })
 
-    if (request.method() !== "GET") violations.push("method")
-    if (limit !== "20") violations.push("limit")
-    if (!isSyntheticAccessToken(request.headers()["authorization"]))
-      violations.push("authorization")
-
     const fixture = expected.shift()
     if (!fixture) {
       unexpected.push("missing synthetic fixture")
@@ -129,8 +138,28 @@ export async function mockAdminStudents(page: Page, applicationOrigin: string) {
       return
     }
 
-    if (cursor !== fixture.cursor) violations.push("cursor")
+    const requestViolations: string[] = []
+    if (request.method() !== "GET") requestViolations.push("method")
+    if (limit !== "20") requestViolations.push("limit")
+    if (cursor !== fixture.cursor) requestViolations.push("cursor")
+    const authorization = request.headers()["authorization"]
+    const matched = authorizationMatches(authorization, fixture.accessToken)
+    tokenMatches.push(matched)
+    if (!matched)
+      requestViolations.push(
+        authorization === undefined || fixture.accessToken === undefined
+          ? "authorization"
+          : "authorization-exact",
+      )
+
     fixture.onRequest?.()
+
+    // A request-contract violation never silently fulfils: it is recorded and blocked.
+    if (requestViolations.length > 0) {
+      violations.push(...requestViolations)
+      await route.abort("blockedbyclient")
+      return
+    }
 
     try {
       if (fixture.hold) await fixture.hold
@@ -150,8 +179,14 @@ export async function mockAdminStudents(page: Page, applicationOrigin: string) {
 
   return {
     requests,
+    /** One boolean per recorded request; never the token value itself. */
+    tokenMatches,
     expect(reply: ExpectedAdminReply) {
       expected.push(reply)
+    },
+    /** Sanitized labels for negative tests that intentionally provoke a violation. */
+    contractViolations() {
+      return [...violations]
     },
     assertComplete() {
       expect(violations, "Protected admin request contract violations").toEqual([])

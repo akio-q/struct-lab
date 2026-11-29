@@ -2,11 +2,13 @@ import type { BrowserContext, Page } from "@playwright/test"
 import { test, expect } from "./fixtures"
 import {
   assertContextStorageIsolation,
+  assertStorageIsolation,
   fillSignIn,
   installStorageAudit,
   mockCognito,
   syntheticTokens,
 } from "./auth-support"
+import { installNetworkGuard } from "./network-guard"
 import {
   mockAdminStudents,
   observeAdminTraffic,
@@ -652,4 +654,366 @@ test("real client RSC navigation to the protected route is application traffic, 
   await expect(page.getByRole("link", { name: "Teacher Sign-In", exact: true })).toBeVisible()
   expect(observed).toContain("fetch:application:rsc")
   expect(observed.filter((entry) => entry.includes(":api:"))).toEqual([])
+})
+
+test("a second 401 after one renewal retires the session and requires fresh sign-in", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const original = syntheticTokens()
+  const replacement = syntheticTokens({ drift: 15, omitRefresh: true })
+  expect(original.AccessToken === replacement.AccessToken).toBe(false)
+  const api = await mockAdminStudents(page, baseURL!)
+  api.expect({
+    cursor: null,
+    accessToken: original.AccessToken,
+    body: studentsPage(PAGE_ONE, CURSOR_TWO),
+  })
+  api.expect({
+    cursor: CURSOR_TWO,
+    status: 401,
+    accessToken: original.AccessToken,
+    body: { error: "expired" },
+  })
+  api.expect({
+    cursor: CURSOR_TWO,
+    status: 401,
+    accessToken: replacement.AccessToken,
+    body: { error: "expired-again" },
+  })
+  const wire = await signIn(page, context, baseURL!, original)
+  wire.enqueue("InitiateAuth:REFRESH_TOKEN_AUTH", { AuthenticationResult: replacement })
+  await viewStudents(page)
+  await expect(page.getByText(PAGE_ONE[0].fullName, { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Load More", exact: true }).click()
+
+  await expect(
+    page.getByText("Your local session has ended. Sign in again to request the listing."),
+  ).toBeVisible()
+  await expect(page.getByRole("table")).toHaveCount(0)
+  await expect(page.getByText(/records loaded/)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Load More", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Retry Renewal", exact: true })).toHaveCount(0)
+
+  await page.waitForTimeout(250)
+  expect(api.requests).toEqual([
+    { method: "GET", cursor: null, limit: "20" },
+    { method: "GET", cursor: CURSOR_TWO, limit: "20" },
+    { method: "GET", cursor: CURSOR_TWO, limit: "20" },
+  ])
+  expect(api.tokenMatches).toEqual([true, true, true])
+  expect(
+    wire.operations.filter((operation) => operation === "InitiateAuth:REFRESH_TOKEN_AUTH"),
+  ).toHaveLength(1)
+
+  wire.signIn()
+  await page.getByRole("link", { name: "Teacher Sign-In", exact: true }).click()
+  await fillSignIn(page)
+  await page.getByRole("button", { name: "Sign In", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "Signed In", exact: true })).toBeVisible()
+  wire.assertComplete()
+  api.assertComplete()
+})
+
+test("a recoverable renewal failure suppresses records until explicit Retry Renewal restarts page one", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const original = syntheticTokens()
+  const replacement = syntheticTokens({ drift: 15, omitRefresh: true })
+  expect(original.AccessToken === replacement.AccessToken).toBe(false)
+  const api = await mockAdminStudents(page, baseURL!)
+  api.expect({
+    cursor: null,
+    accessToken: original.AccessToken,
+    body: studentsPage(PAGE_ONE, CURSOR_TWO),
+  })
+  api.expect({
+    cursor: CURSOR_TWO,
+    status: 401,
+    accessToken: original.AccessToken,
+    body: { error: "expired" },
+  })
+  const wire = await signIn(page, context, baseURL!, original)
+  // The installed SDK retries every transport/service error up to its audited
+  // bound of six total attempts; all six belong to one logical renewal.
+  for (let attempt = 0; attempt < 6; attempt += 1)
+    wire.enqueue(
+      "InitiateAuth:REFRESH_TOKEN_AUTH",
+      { __type: "InternalErrorException", message: "synthetic retryable failure" },
+      500,
+    )
+  await viewStudents(page)
+  await expect(page.getByText(PAGE_ONE[0].fullName, { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Load More", exact: true }).click()
+
+  await expect(
+    page.getByText(
+      "Your session needs renewal. Retry renewal to load the listing from the first page.",
+    ),
+  ).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole("table")).toHaveCount(0)
+  await expect(page.getByText(/records loaded/)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Retry Renewal", exact: true })).toBeEnabled()
+
+  await page.waitForTimeout(250)
+  expect(api.requests).toEqual([
+    { method: "GET", cursor: null, limit: "20" },
+    { method: "GET", cursor: CURSOR_TWO, limit: "20" },
+  ])
+  expect(
+    wire.operations.filter((operation) => operation === "InitiateAuth:REFRESH_TOKEN_AUTH"),
+  ).toHaveLength(6)
+
+  const restarted = [student(131)]
+  api.expect({
+    cursor: null,
+    accessToken: replacement.AccessToken,
+    body: studentsPage(restarted, null),
+  })
+  wire.enqueue("InitiateAuth:REFRESH_TOKEN_AUTH", { AuthenticationResult: replacement })
+  await page.getByRole("button", { name: "Retry Renewal", exact: true }).click()
+
+  await expect(page.getByText(restarted[0].fullName, { exact: true })).toBeVisible()
+  await expect(page.getByText("1 records loaded · Not a total student count")).toBeVisible()
+  expect(api.requests.map((request) => request.cursor)).toEqual([null, CURSOR_TWO, null])
+  expect(api.tokenMatches).toEqual([true, true, true])
+  expect(
+    wire.operations.filter((operation) => operation === "InitiateAuth:REFRESH_TOKEN_AUTH"),
+  ).toHaveLength(7)
+  wire.assertComplete()
+  api.assertComplete()
+})
+
+test("a second tab stays anonymous, loads independent records and survives the first tab's sign-out", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const tokensA = syntheticTokens({ groups: ["teachers"] })
+  const tokensB = syntheticTokens({ drift: 5, groups: ["teachers"] })
+  expect(tokensA.AccessToken === tokensB.AccessToken).toBe(false)
+  const rowsA = [student(301, { fullName: "Tab A Student" })]
+  const rowsB = [student(401, { fullName: "Tab B Student" })]
+  const wire = await mockCognito(context, baseURL!)
+  wire.signIn({ AuthenticationResult: tokensA })
+  const apiA = await mockAdminStudents(page, baseURL!)
+  apiA.expect({
+    cursor: null,
+    accessToken: tokensA.AccessToken,
+    body: studentsPage(rowsA, null),
+  })
+  await page.goto("/login")
+  await fillSignIn(page)
+  await page.getByRole("button", { name: "Sign In", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "Signed In", exact: true })).toBeVisible()
+  await viewStudents(page)
+  await expect(page.getByText(rowsA[0].fullName, { exact: true })).toBeVisible()
+
+  const other = await context.newPage()
+  const apiB = await mockAdminStudents(other, baseURL!)
+  const observedB = observeAdminTraffic(other, baseURL!)
+  await other.goto(PROTECTED_ADMIN_PATHNAME)
+  await expect(other.getByRole("heading", { level: 1, name: "Students" })).toBeVisible()
+  await expect(other.getByRole("link", { name: "Teacher Sign-In", exact: true })).toBeVisible()
+  await expect(other.getByRole("table")).toHaveCount(0)
+  await expect(other.getByText(rowsA[0].fullName, { exact: true })).toHaveCount(0)
+  await expect(other.getByText(/records loaded/)).toHaveCount(0)
+  expect(apiB.requests).toEqual([])
+  expect(observedB.filter((entry) => entry.includes(":api:"))).toEqual([])
+
+  // Tab A remains independently authenticated while Tab B is anonymous.
+  await expect(page.getByRole("table")).toBeVisible()
+  await expect(page.getByText(rowsA[0].fullName, { exact: true })).toBeVisible()
+
+  wire.signIn({ AuthenticationResult: tokensB })
+  await other.getByRole("link", { name: "Teacher Sign-In", exact: true }).click()
+  await fillSignIn(other)
+  await other.getByRole("button", { name: "Sign In", exact: true }).click()
+  await expect(other.getByRole("heading", { name: "Signed In", exact: true })).toBeVisible()
+  apiB.expect({
+    cursor: null,
+    accessToken: tokensB.AccessToken,
+    body: studentsPage(rowsB, null),
+  })
+  await viewStudents(other)
+  await expect(other.getByText(rowsB[0].fullName, { exact: true })).toBeVisible()
+  await expect(other.getByText(rowsA[0].fullName, { exact: true })).toHaveCount(0)
+  await expect(page.getByText(rowsB[0].fullName, { exact: true })).toHaveCount(0)
+
+  await page.getByRole("button", { name: "Sign Out", exact: true }).click()
+  await expect(page.getByRole("link", { name: "Teacher Sign-In", exact: true })).toBeVisible()
+  await expect(page.getByRole("table")).toHaveCount(0)
+  await expect(other.getByRole("table")).toBeVisible()
+  await expect(other.getByText(rowsB[0].fullName, { exact: true })).toBeVisible()
+
+  for (const target of [page, other]) {
+    const stored = await target.evaluate(() => {
+      const dump = (storage: Storage) =>
+        Object.keys(storage)
+          .map((key) => `${key}=${storage.getItem(key) ?? ""}`)
+          .join("\n")
+      return `${dump(localStorage)}\n${dump(sessionStorage)}`
+    })
+    expect(stored).not.toContain(rowsA[0].fullName)
+    expect(stored).not.toContain(rowsB[0].fullName)
+  }
+
+  wire.assertComplete()
+  apiA.assertComplete()
+  apiB.assertComplete()
+})
+
+test("leaving and returning to the admin route preserves the document session but not old listing state", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const tokens = syntheticTokens()
+  const before = [student(501, { fullName: "Before Navigation Student" })]
+  const pending = [student(502, { fullName: "Pending Incremental Student" })]
+  const fresh = [student(503, { fullName: "After Return Student" })]
+  const api = await mockAdminStudents(page, baseURL!)
+  api.expect({
+    cursor: null,
+    accessToken: tokens.AccessToken,
+    body: studentsPage(before, CURSOR_TWO),
+  })
+  let release!: () => void
+  const hold = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  api.expect({
+    cursor: CURSOR_TWO,
+    accessToken: tokens.AccessToken,
+    hold,
+    body: studentsPage(pending, null),
+  })
+  api.expect({
+    cursor: null,
+    accessToken: tokens.AccessToken,
+    body: studentsPage(fresh, null),
+  })
+  const wire = await signIn(page, context, baseURL!, tokens)
+  await viewStudents(page)
+  await expect(page.getByText(before[0].fullName, { exact: true })).toBeVisible()
+  const documentId = await page.evaluate(() => {
+    const id = crypto.randomUUID()
+    Reflect.set(window, "__adminDocument", id)
+    return id
+  })
+  await page.getByRole("button", { name: "Load More", exact: true }).click()
+  await expect(page.getByText("Loading more students…", { exact: true })).toBeVisible()
+
+  // Real application link away from the route.
+  await page.getByRole("link", { name: "Back to playground", exact: true }).click()
+  await expect(page.getByRole("heading", { level: 1, name: "Structure Playground" })).toBeVisible()
+
+  // SPA history navigation back into the route. This is not BFCache evidence;
+  // actual BFCache restoration remains the mandatory P5-08 gate.
+  await page.goBack()
+  await expect(page.getByRole("heading", { level: 1, name: "Students" })).toBeVisible()
+  await expect(page.getByText(fresh[0].fullName, { exact: true })).toBeVisible()
+  await expect(page.getByText(before[0].fullName, { exact: true })).toHaveCount(0)
+  await expect(page.getByText(pending[0].fullName, { exact: true })).toHaveCount(0)
+  expect(await page.evaluate(() => Reflect.get(window, "__adminDocument"))).toBe(documentId)
+  expect(api.requests.map((request) => request.cursor)).toEqual([null, CURSOR_TWO, null])
+  expect(api.tokenMatches).toEqual([true, true, true])
+
+  // The retired route's pending work cannot repopulate the new listing.
+  release()
+  await page.waitForTimeout(250)
+  await expect(page.getByText(pending[0].fullName, { exact: true })).toHaveCount(0)
+  await expect(page.getByText(fresh[0].fullName, { exact: true })).toBeVisible()
+  wire.assertComplete()
+  api.assertComplete()
+})
+
+test("an application-triggered protected GET without a mock is aborted and recorded on the real admin document", async ({
+  browser,
+  baseURL,
+}) => {
+  const context = await browser.newContext({ baseURL: baseURL!, serviceWorkers: "block" })
+  const { unexpected } = await installNetworkGuard(context, baseURL!)
+  await installStorageAudit(context)
+  const wire = await mockCognito(context, baseURL!)
+  wire.signIn({ AuthenticationResult: syntheticTokens() })
+  const page = await context.newPage()
+  try {
+    await page.goto("/login")
+    await fillSignIn(page)
+    await page.getByRole("button", { name: "Sign In", exact: true }).click()
+    await expect(page.getByRole("heading", { name: "Signed In", exact: true })).toBeVisible()
+
+    await page.getByRole("link", { name: "View Students", exact: true }).click()
+    await expect(page.getByRole("heading", { level: 1, name: "Students" })).toBeVisible()
+    await expect(page.getByText(/Could not reach the service/)).toBeVisible()
+    await expect(page.getByRole("table")).toHaveCount(0)
+    // A failed initial request publishes no records; the count remains zero.
+    await expect(page.getByText("0 records loaded · Not a total student count")).toBeVisible()
+    expect(unexpected).toEqual([
+      `GET ${new URL(baseURL!).origin}${PROTECTED_ADMIN_PATHNAME} [api:protected]`,
+    ])
+    await assertStorageIsolation(page)
+    wire.assertComplete()
+  } finally {
+    await context.close()
+  }
+})
+
+test("exact bearer expectations reject ID, refresh, old, missing and mismatched credentials", async ({
+  page,
+  baseURL,
+}) => {
+  const original = syntheticTokens()
+  const replacement = syntheticTokens({ drift: 15, omitRefresh: true })
+  expect(original.AccessToken === replacement.AccessToken).toBe(false)
+  const api = await mockAdminStudents(page, baseURL!)
+  await page.goto(PROTECTED_ADMIN_PATHNAME)
+  await expect(page.getByRole("heading", { level: 1, name: "Students" })).toBeVisible()
+
+  const probe = async (authorization: string | null, expected: string) => {
+    api.expect({ cursor: null, accessToken: expected, body: studentsPage([], null) })
+    return page.evaluate(
+      async ({ auth }) => {
+        try {
+          const response = await fetch("/admin/students?limit=20", {
+            headers: auth === null ? {} : { authorization: auth },
+          })
+          return response.ok ? "fulfilled" : `status-${response.status}`
+        } catch {
+          return "blocked"
+        }
+      },
+      { auth: authorization },
+    )
+  }
+
+  expect(await probe(`Bearer ${original.IdToken}`, replacement.AccessToken)).toBe("blocked")
+  expect(await probe(`Bearer ${original.RefreshToken}`, replacement.AccessToken)).toBe("blocked")
+  expect(await probe(`Bearer ${original.AccessToken}`, replacement.AccessToken)).toBe("blocked")
+  expect(await probe(null, replacement.AccessToken)).toBe("blocked")
+  expect(await probe(`Bearer ${replacement.AccessToken}`, original.AccessToken)).toBe("blocked")
+  expect(await probe(`Bearer ${replacement.AccessToken}`, replacement.AccessToken)).toBe(
+    "fulfilled",
+  )
+
+  expect(api.contractViolations()).toEqual([
+    "authorization-exact",
+    "authorization-exact",
+    "authorization-exact",
+    "authorization",
+    "authorization-exact",
+  ])
+  expect(api.tokenMatches).toEqual([false, false, false, false, false, true])
+  expect(api.requests.map((request) => request.cursor)).toEqual([
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+  ])
 })

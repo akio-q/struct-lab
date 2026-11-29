@@ -1,6 +1,7 @@
 import http from "node:http"
-import type { Browser, Page } from "@playwright/test"
+import type { Browser, BrowserContext, Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
+import { installBaselineGuard } from "./network-guard.baseline"
 import { installNetworkGuard } from "./network-guard"
 import {
   classifyBrowserRequest,
@@ -36,18 +37,30 @@ function classificationLabel(page: Page, baseURL: string, pathname: string): str
   return observed
 }
 
-async function pushToProtectedRoute(page: Page) {
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate((href) => {
-          ;(window as NextWindow).next?.router?.push(href)
-        }, PROTECTED_ADMIN_PATHNAME)
-        return new URL(page.url()).pathname
-      },
-      { timeout: 10_000 },
-    )
-    .toBe(PROTECTED_ADMIN_PATHNAME)
+async function pushToProtectedRoute(page: Page, baseURL: string) {
+  // Wait for the real application router, then issue exactly one navigation.
+  // The previous expect.poll re-invoked push on every sample, which could
+  // overlap navigations and make request evidence ambiguous.
+  await page.waitForFunction(() => {
+    const next = Reflect.get(window, "next") as { router?: { push?: unknown } } | undefined
+    return typeof next?.router?.push === "function"
+  })
+  const rsc = page.waitForResponse(
+    (response) => {
+      const url = new URL(response.url())
+      return (
+        url.origin === baseURL &&
+        url.pathname === PROTECTED_ADMIN_PATHNAME &&
+        response.request().headers()["rsc"] === "1"
+      )
+    },
+    { timeout: 10_000 },
+  )
+  await page.evaluate((href) => {
+    ;(window as NextWindow).next?.router?.push(href)
+  }, PROTECTED_ADMIN_PATHNAME)
+  await page.waitForURL(new RegExp(`${PROTECTED_ADMIN_PATHNAME}$`))
+  await rsc
 }
 
 test("real document navigation to the protected pathname is application traffic", async ({
@@ -74,7 +87,7 @@ test("real client RSC navigation to the protected pathname is application traffi
   await expect(page.getByRole("heading", { level: 1, name: "Structure Playground" })).toBeVisible()
   const observed = classificationLabel(page, baseURL!, PROTECTED_ADMIN_PATHNAME)
 
-  await pushToProtectedRoute(page)
+  await pushToProtectedRoute(page, baseURL!)
   await page.waitForURL(new RegExp(`${PROTECTED_ADMIN_PATHNAME}$`))
 
   expect(observed.some((entry) => entry === "fetch:application:rsc")).toBe(true)
@@ -135,7 +148,7 @@ test("a page-level API mock handles API fetches but falls through for navigation
   expect(body).toEqual({ items: [], nextCursor: null })
   expect(handled).toEqual(["protected"])
 
-  await pushToProtectedRoute(page)
+  await pushToProtectedRoute(page, baseURL!)
   await page.waitForURL(new RegExp(`${PROTECTED_ADMIN_PATHNAME}$`))
 
   // The navigation request fell through; only the synthetic API fetch was fulfilled.
@@ -253,4 +266,98 @@ test("local redirect probe records the Playwright redirect-interception limitati
     await context.close()
     await new Promise<void>((resolve) => target.close(() => resolve()))
   }
+})
+
+type GuardVariant = "baseline" | "current"
+
+async function installVariantGuard(
+  context: BrowserContext,
+  baseURL: string,
+  variant: GuardVariant,
+) {
+  return variant === "baseline"
+    ? installBaselineGuard(context, baseURL)
+    : installNetworkGuard(context, baseURL)
+}
+
+async function loopbackRedirectOutcome(browser: Browser, baseURL: string, variant: GuardVariant) {
+  let targetHits = 0
+  const target = http.createServer((_request, response) => {
+    targetHits += 1
+    response.setHeader("access-control-allow-origin", "*")
+    response.end("synthetic")
+  })
+  await new Promise<void>((resolve) => target.listen(0, "127.0.0.1", resolve))
+  const address = target.address()
+  if (address === null || typeof address === "string") throw new Error("No local target address")
+  const targetUrl = `http://127.0.0.1:${address.port}/target`
+
+  const context = await browser.newContext({ baseURL, serviceWorkers: "block" })
+  try {
+    const { unexpected } = await installVariantGuard(context, baseURL, variant)
+    await context.route("**/synthetic-redirect", (route) =>
+      route.fulfill({ status: 302, headers: { location: targetUrl } }),
+    )
+    const page = await context.newPage()
+    await page.goto("/")
+    const outcome = await page.evaluate(async () => {
+      try {
+        await fetch("/synthetic-redirect")
+        return "followed"
+      } catch {
+        return "blocked"
+      }
+    })
+    return { outcome, targetHits, unexpected: [...unexpected] }
+  } finally {
+    await context.close()
+    await new Promise<void>((resolve) => target.close(() => resolve()))
+  }
+}
+
+test("redirect interception is unchanged between the pre-F-02 baseline and the current guard", async ({
+  browser,
+  baseURL,
+}) => {
+  const baseline = await loopbackRedirectOutcome(browser, baseURL!, "baseline")
+  const current = await loopbackRedirectOutcome(browser, baseURL!, "current")
+
+  // Both guards intercept only the first URL of the synthetic redirect; the
+  // loopback target receives one request and no unexpected entry is recorded.
+  expect(baseline).toEqual({ outcome: "followed", targetHits: 1, unexpected: [] })
+  expect(current).toEqual(baseline)
+})
+
+test("F-02 only adds the legitimate admin application envelope, not redirect escape", async ({
+  browser,
+  baseURL,
+}) => {
+  const origin = new URL(baseURL!).origin
+  const results: { variant: GuardVariant; status: string; unexpected: string[] }[] = []
+  for (const variant of ["baseline", "current"] as const) {
+    const context = await browser.newContext({ baseURL: baseURL!, serviceWorkers: "block" })
+    try {
+      const { unexpected } = await installVariantGuard(context, baseURL!, variant)
+      const page = await context.newPage()
+      const status = await page.goto(PROTECTED_ADMIN_PATHNAME).then(
+        (response) => `status-${response?.status()}`,
+        () => "blocked",
+      )
+      results.push({ variant, status, unexpected: [...unexpected] })
+    } finally {
+      await context.close()
+    }
+  }
+
+  // The old guard treated the admin document as an API path and blocked it.
+  // The current guard permits only the legitimate application envelope; its
+  // redirect limitation is identical to the baseline above.
+  expect(results).toEqual([
+    {
+      variant: "baseline",
+      status: "blocked",
+      unexpected: [`GET ${origin}${PROTECTED_ADMIN_PATHNAME}`],
+    },
+    { variant: "current", status: "status-200", unexpected: [] },
+  ])
 })
