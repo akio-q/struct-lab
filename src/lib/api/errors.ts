@@ -11,10 +11,16 @@ export type ApiErrorKind =
   "configuration" | "validation" | "http" | "timeout" | "aborted" | "network" | "invalid-response"
 
 export type HttpMethod = "GET" | "POST"
+export type RetryAfterMs = number | "beyond-range"
+
+export function isTransientHttpStatus(status: number | null): boolean {
+  return status === 429 || (status !== null && status >= 500 && status <= 599)
+}
 
 export interface ApiErrorOptions {
   readonly status?: number | null
   readonly serverMessage?: string | null
+  readonly retryAfterMs?: RetryAfterMs
 }
 
 /** Messages returned by the deployed backend, as documented in its API contract. */
@@ -75,6 +81,7 @@ export class ApiError extends Error {
   readonly kind: ApiErrorKind
   readonly status: number | null
   readonly serverMessage: string | null
+  declare readonly retryAfterMs?: RetryAfterMs
 
   constructor(kind: ApiErrorKind, message: string, options: ApiErrorOptions = {}) {
     super(message)
@@ -82,6 +89,14 @@ export class ApiError extends Error {
     this.kind = kind
     this.status = options.status ?? null
     this.serverMessage = normalizeServerMessage(options.serverMessage ?? null)
+    const delay = options.retryAfterMs
+    if (
+      kind === "http" &&
+      isTransientHttpStatus(this.status) &&
+      (delay === "beyond-range" ||
+        (typeof delay === "number" && Number.isSafeInteger(delay) && delay >= 0))
+    )
+      this.retryAfterMs = delay
   }
 }
 
@@ -93,10 +108,15 @@ export function isApiError(value: unknown): value is ApiError {
  * Creates an HTTP error with fixed copy. `serverMessage` is untrusted input and
  * is only kept when it matches a documented backend message.
  */
-export function httpError(status: number, serverMessage?: string | null): ApiError {
+export function httpError(
+  status: number,
+  serverMessage?: string | null,
+  retryAfterMs?: RetryAfterMs,
+): ApiError {
   return new ApiError("http", statusMessage(status), {
     status,
     serverMessage: serverMessage ?? null,
+    retryAfterMs,
   })
 }
 
@@ -137,10 +157,7 @@ export function isRetryableFailure(error: unknown, method: HttpMethod): boolean 
     case "timeout":
       return true
     case "http":
-      return (
-        error.status === 429 ||
-        (error.status !== null && error.status >= 500 && error.status <= 599)
-      )
+      return isTransientHttpStatus(error.status)
     default:
       return false
   }

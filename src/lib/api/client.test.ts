@@ -227,6 +227,107 @@ describe("status-aware errors", () => {
   })
 })
 
+describe("A-05 Retry-After metadata", () => {
+  const receipt = Date.UTC(2026, 10, 29, 12)
+  const request = () =>
+    apiRequest("/admin/students", { expectedStatus: 200, accessToken: "fixture" })
+
+  it.each([
+    ["0", 0],
+    ["0000012", 12000],
+    ["9007199254740", 9007199254740000],
+    ["9007199254741", "beyond-range"],
+    ["9".repeat(100), "beyond-range"],
+    ["Sun, 29 Nov 2026 12:00:05 GMT", 5000],
+    ["Sunday, 29-Nov-26 12:00:05 GMT", 5000],
+    ["Sun Nov 29 12:00:05 2026", 5000],
+    ["Sun Nov  6 08:49:37 1994", 0],
+    ["Sunday, 06-Nov-94 08:49:37 GMT", 0],
+  ] as const)("normalizes %s without retaining the wire value", async (raw, expected) => {
+    vi.useFakeTimers({ now: receipt })
+    fetchMock.mockResolvedValue(
+      new Response("untrusted body", { status: 429, headers: { "Retry-After": raw } }),
+    )
+    await expect(request()).rejects.toMatchObject({
+      kind: "http",
+      status: 429,
+      retryAfterMs: expected,
+      serverMessage: null,
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    null,
+    "",
+    "-1",
+    "+1",
+    "1.2",
+    "1e5",
+    "1, 2",
+    "2026-11-29",
+    "Sun, 31 Feb 2026 12:00:00 GMT",
+    "Sat, 29 Nov 2026 12:00:05 GMT",
+    "Sun, 29 Nov 2026 24:00:00 GMT",
+    "Sun, 29 Nov 2026 12:00:05 GMT, 1",
+  ])("omits absent or invalid hint %s", async (raw) => {
+    fetchMock.mockResolvedValue(
+      new Response("", { status: 503, headers: raw === null ? {} : { "Retry-After": raw } }),
+    )
+    const error = await request().catch((caught: unknown) => caught)
+    expect(error).toMatchObject({ kind: "http", status: 503 })
+    expect(error).not.toHaveProperty("retryAfterMs")
+  })
+
+  it("samples the date at receipt, before error body consumption changes the clock", async () => {
+    vi.useFakeTimers({ now: receipt })
+    const response = new Response(null, {
+      status: 599,
+      headers: { "Retry-After": "Sun, 29 Nov 2026 12:00:05 GMT" },
+    })
+    vi.spyOn(response, "text").mockImplementation(async () => {
+      vi.setSystemTime(receipt + 10_000)
+      throw new Error("unreadable body")
+    })
+    fetchMock.mockResolvedValue(response)
+    await expect(request()).rejects.toMatchObject({ kind: "http", status: 599, retryAfterMs: 5000 })
+  })
+
+  it("reads only the retry hint and preserves status if header access throws", async () => {
+    const response = textResponse("", 500)
+    const get = vi.spyOn(response.headers, "get").mockImplementation(() => {
+      throw new Error("unreadable header")
+    })
+    fetchMock.mockResolvedValue(response)
+    const error = await request().catch((caught: unknown) => caught)
+    expect(error).toMatchObject({ kind: "http", status: 500 })
+    expect(error).not.toHaveProperty("retryAfterMs")
+    expect(get.mock.calls.map(([name]) => name.toLowerCase())).toEqual(["retry-after"])
+  })
+
+  it.each([
+    ["/students", "POST", 429],
+    ["/health", "GET", 503],
+    ["/admin/students", "POST", 500],
+    ["/admin/students", "GET", 400],
+    ["/admin/students", "GET", 401],
+    ["/admin/students", "GET", 403],
+  ] as const)("does not inspect headers or retry %s %s %i", async (path, method, status) => {
+    const response = new Response("", { status, headers: { "Retry-After": "90" } })
+    const get = vi.spyOn(response.headers, "get")
+    fetchMock.mockResolvedValue(response)
+    const error = await apiRequest(path, {
+      method,
+      expectedStatus: 200,
+      accessToken: path === "/admin/students" ? "fixture" : undefined,
+    }).catch((caught: unknown) => caught)
+    expect(error).toMatchObject({ kind: "http", status })
+    expect(error).not.toHaveProperty("retryAfterMs")
+    expect(get).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe("transport failures", () => {
   it("normalizes network failures", async () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"))

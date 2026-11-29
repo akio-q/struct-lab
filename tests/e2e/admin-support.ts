@@ -61,6 +61,12 @@ export interface ExpectedAdminReply {
   readonly accessToken?: string
   readonly status?: number
   readonly body?: unknown
+  /**
+   * Synthetic `Retry-After` wire value. Kept as an opaque fixture string so the
+   * test can exercise numeric seconds, HTTP dates and out-of-range values.
+   * Never asserted against or logged as UI text.
+   */
+  readonly retryAfter?: string
   /** Abort the browser request instead of fulfilling it (network failure). */
   readonly abort?: boolean
   /** Delay fulfilment; used to observe busy/cancel/logout states. */
@@ -170,6 +176,9 @@ export async function mockAdminStudents(page: Page, applicationOrigin: string) {
       await route.fulfill({
         status: fixture.status ?? 200,
         contentType: "application/json",
+        ...(fixture.retryAfter === undefined
+          ? {}
+          : { headers: { "retry-after": fixture.retryAfter } }),
         body: JSON.stringify(fixture.body ?? { items: [], nextCursor: null }),
       })
     } catch {

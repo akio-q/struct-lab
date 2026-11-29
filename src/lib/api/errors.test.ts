@@ -91,6 +91,15 @@ describe("transport failures", () => {
 })
 
 describe("retry policy", () => {
+  it("A-05 accepts only normalized retry metadata for transient HTTP errors", () => {
+    for (const value of [0, Number.MAX_SAFE_INTEGER, "beyond-range"] as const)
+      expect(httpError(503, null, value)).toHaveProperty("retryAfterMs", value)
+    for (const value of [undefined, -1, 1.5, Infinity, NaN, Number.MAX_SAFE_INTEGER + 1])
+      expect(httpError(503, null, value)).not.toHaveProperty("retryAfterMs")
+    expect(httpError(401, null, 4000)).not.toHaveProperty("retryAfterMs")
+    expect(networkError()).not.toHaveProperty("retryAfterMs")
+  })
+
   it("never marks POST failures as safe to retry", () => {
     for (const error of [networkError(), timeoutError(), httpError(429), httpError(500)]) {
       expect(isRetryableFailure(error, "POST")).toBe(false)

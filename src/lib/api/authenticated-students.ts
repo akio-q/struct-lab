@@ -1,6 +1,6 @@
 import { getApiConfig } from "@/lib/config"
 import { DEFAULT_TIMEOUT_MS } from "@/lib/api/client"
-import { isApiError, validationError, type ApiErrorKind } from "@/lib/api/errors"
+import { isApiError, validationError, type ApiErrorKind, type RetryAfterMs } from "@/lib/api/errors"
 import {
   listStudents,
   validateListStudentsOptions,
@@ -38,6 +38,8 @@ export type AuthenticatedStudentsResult =
     }
   | {
       readonly kind: "failure"
+      /** Internal controller metadata; deliberately outside the React-facing error. */
+      readonly retryAfterMs?: RetryAfterMs
       readonly error: {
         readonly kind: ApiErrorKind | "browser-required"
         readonly status: number | null
@@ -53,12 +55,19 @@ const FORBIDDEN = Object.freeze({ kind: "forbidden" } as const)
 function failure(
   kind: ApiErrorKind | "browser-required",
   status: number | null = null,
+  retryAfterMs?: RetryAfterMs,
 ): AuthenticatedStudentsResult {
-  return Object.freeze({ kind: "failure", error: Object.freeze({ kind, status }) })
+  return Object.freeze({
+    kind: "failure",
+    error: Object.freeze({ kind, status }),
+    ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
+  })
 }
 
 function apiFailure(error: unknown): AuthenticatedStudentsResult {
-  return isApiError(error) ? failure(error.kind, error.status) : failure("network")
+  return isApiError(error)
+    ? failure(error.kind, error.status, error.retryAfterMs)
+    : failure("network")
 }
 
 class PageTicket implements GuardedStudentsPage {

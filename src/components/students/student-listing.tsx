@@ -75,7 +75,44 @@ function errorMessage(error: StudentListingError): string {
   return "The listing could not be loaded. Refresh the listing or contact the site administrator."
 }
 
+function transientProblem(error: StudentListingError): string {
+  if (error.kind === "network") return "Could not reach the service."
+  if (error.kind === "timeout") return "The request timed out."
+  if (error.kind === "http" && error.status === 429) return "The service is busy."
+  if (error.kind === "http" && error.status !== null && error.status >= 500)
+    return "The service is temporarily unavailable."
+  return "The listing could not be loaded."
+}
+
+/** Fixed, countdown-free copy derived only from the controller's safe phase. */
+function retryPhaseMessage(snapshot: StudentListingSnapshot): string | null {
+  const lead = (text: string) =>
+    snapshot.status === "error" ? `${transientProblem(snapshot.error)} ${text}` : text
+  switch (snapshot.retryPhase) {
+    case "waiting":
+      return lead("Retry will become available after the required wait.")
+    case "retry-ready":
+      return lead("Retry is available for this page.")
+    case "exhausted-wait":
+      return lead("Retry attempts are exhausted. Refresh will become available after a final wait.")
+    case "restart-ready":
+      return lead("Retry attempts are exhausted. Refresh to start again from the first page.")
+    case "extended-wait":
+      return lead(
+        "The service requires a longer wait than this page can represent. Contact the site administrator.",
+      )
+    case "renewed-but-waiting":
+      return "Your session was renewed. Loading will become available after the required wait."
+    case "explicit-initial-load-ready":
+      return "Your session was renewed. Load the student listing when you’re ready."
+    default:
+      return null
+  }
+}
+
 function statusMessage(snapshot: StudentListingSnapshot): string {
+  const phase = retryPhaseMessage(snapshot)
+  if (phase) return phase
   switch (snapshot.status) {
     case "idle":
       return "Ready to load the student listing."
@@ -126,7 +163,17 @@ function ActiveListing() {
     snapshot.status === "error"
   const loading = snapshot.status === "loading-initial" || snapshot.status === "loading-more"
   const renewing = snapshot.status === "refreshing" || snapshot.status === "recovering"
-  const canLoad = snapshot.status === "idle" && auth.snapshot.status === "authenticated"
+  const retryPhase = snapshot.retryPhase
+  // The controller owns admission; the UI only reflects its safe phase. No timers or counters here.
+  const canLoad =
+    snapshot.status === "idle" &&
+    auth.snapshot.status === "authenticated" &&
+    (!retryPhase || retryPhase === "explicit-initial-load-ready")
+  const refreshAllowed = !retryPhase || retryPhase === "restart-ready"
+  const canRetry =
+    snapshot.status === "error" &&
+    snapshot.retryable &&
+    (!retryPhase || retryPhase === "retry-ready")
   const title = snapshot.status === "forbidden" ? "Access Denied" : "Registered Students"
 
   // Focus metadata only; never retain a previous snapshot or any protected row/DOM subtree.
@@ -167,7 +214,7 @@ function ActiveListing() {
                 variant="outline"
                 className="min-h-11"
                 onClick={actions.restart}
-                disabled={loading}
+                disabled={loading || !refreshAllowed}
               >
                 <RefreshCw aria-hidden="true" />
                 Refresh
@@ -201,7 +248,7 @@ function ActiveListing() {
             />
           ) : null}
           <p>
-            {snapshot.status === "idle" && !canLoad
+            {snapshot.status === "idle" && !canLoad && !retryPhase
               ? "Preparing student listing…"
               : statusMessage(snapshot)}
           </p>
@@ -278,12 +325,12 @@ function ActiveListing() {
               Retry Renewal
             </Button>
           ) : null}
-          {snapshot.status === "error" && snapshot.retryable ? (
+          {canRetry ? (
             <Button type="button" className="min-h-11" onClick={actions.retry}>
               Retry
             </Button>
           ) : null}
-          {present && snapshot.hasMore && snapshot.status !== "error" ? (
+          {present && snapshot.hasMore && snapshot.status !== "error" && !retryPhase ? (
             <Button
               type="button"
               className="min-h-11"

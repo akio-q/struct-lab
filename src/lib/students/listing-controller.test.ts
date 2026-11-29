@@ -10,6 +10,7 @@ import {
 } from "@/lib/api/authenticated-students"
 import { authFailure } from "@/lib/auth/errors"
 import {
+  acquire,
   API_ORIGIN,
   controlledPromise,
   flush,
@@ -51,7 +52,13 @@ function harness(
   const list = vi.fn(source.list)
   const readPage = vi.fn(readStudentsPageForPublication)
   const getRuntime = vi.fn(() => source.h.runtime)
-  const controller = createStudentListingController({ getRuntime, list, readPage, ...overrides })
+  const controller = createStudentListingController({
+    getRuntime,
+    list,
+    readPage,
+    random: () => 0,
+    ...overrides,
+  })
   const cleanups: (() => void)[] = []
   const value = {
     ...source,
@@ -98,6 +105,470 @@ function createAdapterCall(
 ) {
   return value.adapterList(options)
 }
+
+describe("A-05 controller admission", () => {
+  async function setup(sample = 0) {
+    let elapsed = 0
+    const random = vi.fn(() => sample)
+    const timers: { delay: number; fire(): void; cancel: ReturnType<typeof vi.fn> }[] = []
+    const value = harness({
+      monotonicNow: () => elapsed,
+      random,
+      schedule: (fire, delay) => {
+        const cancel = vi.fn()
+        timers.push({ delay, fire, cancel })
+        return cancel
+      },
+    })
+    const { attempt } = await value.signIn()
+    const actions = value.controller.actions
+    const tick = (ms: number, fire = true) => {
+      elapsed += ms
+      if (fire) timers.at(-1)?.fire()
+    }
+    function fail(
+      kind: "network" | "timeout" | "http",
+      status: number | null,
+      hint?: number | "beyond-range",
+    ) {
+      value.list.mockResolvedValueOnce({
+        kind: "failure",
+        error: { kind, status },
+        retryAfterMs: hint,
+      })
+    }
+    const ordinaryActions = () => {
+      actions.restart()
+      actions.loadInitial()
+      actions.loadMore()
+    }
+    return {
+      ...value,
+      random,
+      timers,
+      tick,
+      actions,
+      fail,
+      ordinaryActions,
+      attempt,
+      view: value.controller.getSnapshot,
+    }
+  }
+
+  async function beforeChargedRetry(slot: 1 | 3) {
+    const v = await setup()
+    wire.reply(PAGE)
+    v.activate()
+    await flush()
+    wire.reply({}, 503)
+    v.actions.loadMore()
+    await flush()
+    for (let i = 1; i < slot; i++) {
+      v.tick(1000 * 2 ** (i - 1))
+      wire.reply({}, 503)
+      v.actions.retry()
+      await flush()
+    }
+    v.tick(1000 * 2 ** (slot - 1))
+    return v
+  }
+
+  async function expectFinalRecovery(v: Awaited<ReturnType<typeof setup>>) {
+    const count = wire.fetch.mock.calls.length
+    expect(v.view()).toMatchObject({ retryPhase: "exhausted-wait", retryable: false })
+    v.tick(7999)
+    v.ordinaryActions()
+    v.actions.retry()
+    expect(v.list).toHaveBeenCalledTimes(count)
+    v.tick(1)
+    expect(v.view()).toMatchObject({ retryPhase: "restart-ready", retryable: false })
+    v.actions.retry()
+    v.actions.loadInitial()
+    v.actions.loadMore()
+    expect(v.list).toHaveBeenCalledTimes(count)
+    wire.reply({}, 503)
+    v.actions.restart()
+    v.actions.restart()
+    await flush()
+    expect(wire.fetch).toHaveBeenCalledTimes(count + 1)
+    expect(requestedCursor(count)).toBeNull()
+    expect(v.view().retryPhase).toBe("waiting")
+    expect(v.timers.at(-1)?.delay).toBe(1000)
+    // All three reservations are available to the new sequence.
+    for (const delay of [1000, 2000, 4000]) {
+      v.tick(delay)
+      wire.reply({}, 503)
+      v.actions.retry()
+      await flush()
+    }
+    expect(wire.fetch).toHaveBeenCalledTimes(count + 4)
+    expect(v.view().retryPhase).toBe("exhausted-wait")
+  }
+
+  it.each([400, 200])("F1: nonretryable status %i settles the third retry", async (status) => {
+    const v = await beforeChargedRetry(3)
+    wire.reply({}, status) // Empty object on success is an invalid list response.
+    v.actions.retry()
+    await flush()
+    expect(wire.fetch).toHaveBeenCalledTimes(5)
+    expect(v.view()).toMatchObject({
+      error: status === 400 ? { kind: "http", status } : { kind: "invalid-response" },
+      rows: [expect.objectContaining({ fullName: STUDENT.fullName })],
+    })
+    await expectFinalRecovery(v)
+  })
+
+  it.each([400, 200])("F3: nonretryable status %i stops the first retry", async (status) => {
+    const v = await beforeChargedRetry(1)
+    wire.reply({}, status)
+    v.actions.retry()
+    await flush()
+    expect(v.view()).not.toHaveProperty("retryPhase")
+    expect(v.view()).toMatchObject({
+      status: "error",
+      retryable: false,
+      error: status === 400 ? { kind: "http", status } : { kind: "invalid-response" },
+    })
+    v.actions.retry()
+    v.actions.loadMore()
+    v.actions.loadInitial()
+    expect(v.list).toHaveBeenCalledTimes(3)
+    wire.reply()
+    v.actions.restart()
+    await flush()
+    expect(wire.fetch).toHaveBeenCalledTimes(4)
+    expect(requestedCursor(3)).toBeNull()
+  })
+
+  async function rejectRetryPage(slot: 1 | 3, cause: "unusable" | "exception") {
+    const v = await beforeChargedRetry(slot)
+    const published: string[] = []
+    v.controller.subscribe(() => published.push(...v.view().rows.map((row) => row.fullName)))
+    let ticketWasUsable = false
+    v.readPage.mockImplementationOnce((ticket) => {
+      ticketWasUsable = readStudentsPageForPublication(ticket) !== null
+      if (cause === "exception") throw new Error("synthetic validator failure")
+      v.advance(840_000, false) // Same owner, safety window only; no expiry epoch.
+      return readStudentsPageForPublication(ticket)
+    })
+    wire.reply({ items: [{ ...STUDENT, fullName: "Rejected row" }], nextCursor: "rejected cursor" })
+    v.actions.retry()
+    await flush()
+    expect(ticketWasUsable).toBe(true)
+    expect(published).not.toContain("Rejected row")
+    expect(v.view()).toMatchObject({ rows: [], hasMore: false })
+    return v
+  }
+
+  it.each(["unusable", "exception"] as const)("F2: %s ticket on the third retry", async (cause) => {
+    const v = await rejectRetryPage(3, cause)
+    if (cause === "unusable") {
+      // Benign credential replacement must not erase or satisfy the listing restriction.
+      const renewal = v.h.runtime.actions.retryRefresh()
+      v.renew()
+      await renewal
+    }
+    expect(wire.fetch).toHaveBeenCalledTimes(5)
+    await expectFinalRecovery(v)
+  })
+
+  it("F2: rejected earlier ticket keeps the next cursorless retry charged", async () => {
+    const v = await rejectRetryPage(1, "exception")
+    expect(v.view().retryPhase).toBe("waiting")
+    v.tick(1999)
+    v.ordinaryActions()
+    v.actions.retry()
+    expect(v.list).toHaveBeenCalledTimes(3)
+    v.tick(1)
+    v.ordinaryActions()
+    expect(v.list).toHaveBeenCalledTimes(3)
+    wire.reply({}, 503)
+    v.actions.retry()
+    await flush()
+    expect(requestedCursor(3)).toBeNull()
+    expect(v.timers.at(-1)?.delay).toBe(4000)
+    v.tick(4000)
+    wire.reply({}, 503)
+    v.actions.retry()
+    await flush()
+    expect(requestedCursor(4)).toBeNull()
+    expect(v.view().retryPhase).toBe("exhausted-wait")
+    const wake = v.timers.at(-1)!
+    v.h.runtime.actions.logout()
+    const retired = v.view()
+    v.tick(8000, false)
+    wake.fire()
+    expect(v.view()).toBe(retired)
+    expect(wire.fetch).toHaveBeenCalledTimes(5)
+  })
+
+  it.each([0, 0.999999])(
+    "bounds mixed failures and admits only a fresh scan after exhaustion (random %s)",
+    async (sample) => {
+      const v = await setup(sample)
+      wire.reply(PAGE)
+      v.activate()
+      await flush()
+      const rows = v.view().rows
+      v.fail("network", null)
+      v.actions.loadMore()
+      await flush()
+      for (const [index, base] of [1000, 2000, 4000].entries()) {
+        const wait = base + (sample ? base / 4 : 0)
+        expect(v.timers.at(-1)?.delay).toBe(wait)
+        v.tick(wait - 1, false)
+        vi.setSystemTime(Date.now() + (index % 2 ? -1 : 1) * 86_400_000)
+        v.actions.retry()
+        v.ordinaryActions()
+        expect(v.list).toHaveBeenCalledTimes(2 + index)
+        expect(v.view().rows).toBe(rows)
+        expect(v.view().retryPhase).toBe("waiting")
+        v.tick(1, index !== 1) // Second eligibility timer is late: dispatch must check elapsed time.
+        v.ordinaryActions()
+        if (index === 0) v.fail("timeout", null)
+        else v.fail("http", index === 1 ? 429 : 503, index === 2 ? 12_000 : 0)
+        v.actions.retry()
+        v.actions.retry()
+        await flush()
+        expect(v.list).toHaveBeenCalledTimes(3 + index)
+        expect(v.list.mock.calls.at(-1)?.[0]).toMatchObject({ limit: 20, cursor: PAGE.nextCursor })
+      }
+      expect(v.view().retryPhase).toBe("exhausted-wait")
+      v.tick(11_999)
+      v.ordinaryActions()
+      v.actions.retry()
+      expect(v.list).toHaveBeenCalledTimes(5)
+      v.tick(1)
+      expect(v.view().retryPhase).toBe("restart-ready")
+      v.actions.retry()
+      v.actions.loadMore()
+      v.actions.loadInitial()
+      expect(v.view().rows).toBe(rows)
+      expect(v.list).toHaveBeenCalledTimes(5)
+      expect(v.random).toHaveBeenCalledTimes(3)
+      v.fail("network", null)
+      v.actions.restart()
+      v.actions.restart()
+      await flush()
+      expect(v.list).toHaveBeenCalledTimes(6)
+      expect(v.list.mock.calls.at(-1)?.[0]).not.toHaveProperty("cursor")
+      expect(v.view().rows).toEqual([])
+      expect(v.timers.at(-1)?.delay).toBe(sample ? 1250 : 1000)
+      expect(v.attempt.refresh).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([500, 1000, 12_000])(
+    "honors the larger wait and resets only after guarded publication (server %i)",
+    async (server) => {
+      const v = await setup()
+      v.fail("http", 429, server)
+      v.activate()
+      await flush()
+      const wait = Math.max(1000, server)
+      expect(v.view()).toEqual({
+        status: "error",
+        rows: [],
+        hasMore: false,
+        error: { kind: "http", status: 429 },
+        retryPhase: "waiting",
+        retryable: false,
+      })
+      v.tick(wait - 1)
+      v.actions.retry()
+      expect(v.list).toHaveBeenCalledTimes(1)
+      v.tick(1)
+      expect(v.view().retryPhase).toBe("retry-ready")
+      expect(v.list).toHaveBeenCalledTimes(1)
+      wire.reply({ items: [], nextCursor: " opaque + next " })
+      v.controller.subscribe(() => {
+        if (v.view().status === "loading-initial") {
+          v.actions.retry()
+          v.actions.restart()
+        }
+      })
+      v.actions.retry()
+      await flush()
+      expect(v.view().status).toBe("empty-more")
+      expect(requestedCursor()).toBeNull()
+      v.fail("http", 503)
+      v.actions.loadMore()
+      await flush()
+      expect(v.list).toHaveBeenCalledTimes(3)
+      expect(v.list.mock.calls[2][0]).toMatchObject({ cursor: " opaque + next ", limit: 20 })
+      expect(v.timers.at(-1)?.delay).toBe(1000)
+    },
+  )
+
+  it("caps each native timer chunk, rechecks elapsed time and ignores retired callbacks", async () => {
+    const v = await setup()
+    const max = 2147483647
+    v.fail("http", 503, 2 * max + 7)
+    const off = v.activate()
+    await flush()
+    expect(v.timers[0]?.delay).toBe(max)
+    v.tick(max)
+    expect(v.timers[1]?.delay).toBe(max)
+    v.tick(max)
+    expect(v.timers[2]?.delay).toBe(7)
+    v.tick(6)
+    expect(v.timers[3]?.delay).toBe(1)
+    v.actions.retry()
+    expect(v.list).toHaveBeenCalledTimes(1)
+    v.tick(1)
+    expect(v.view().retryPhase).toBe("retry-ready")
+    expect(v.random).toHaveBeenCalledTimes(1)
+    off()
+    v.fail("network", null)
+    v.activate()
+    await flush()
+    const current = v.view()
+    for (const timer of v.timers.slice(0, 4)) timer.fire()
+    expect(v.view()).toBe(current)
+    expect(v.timers).toHaveLength(5)
+    expect(v.list).toHaveBeenCalledTimes(2)
+  })
+
+  it("cancellation consumes the reservation; stale failures and benign auth renewal cannot reset it", async () => {
+    const v = await setup()
+    v.fail("http", 503)
+    v.activate()
+    await flush()
+    v.tick(1000)
+    const pending = controlledPromise<AuthenticatedStudentsResult>()
+    v.list.mockImplementationOnce(() => pending.promise)
+    v.actions.retry()
+    v.actions.cancel()
+    const refresh = v.h.runtime.actions.retryRefresh()
+    v.renew()
+    await refresh
+    v.ordinaryActions()
+    expect(v.list).toHaveBeenCalledTimes(2)
+    pending.resolve({
+      kind: "failure",
+      error: { kind: "http", status: 429 },
+      retryAfterMs: "beyond-range",
+    })
+    await flush()
+    v.fail("network", null)
+    v.actions.retry()
+    await flush()
+    expect(v.list).toHaveBeenCalledTimes(3)
+    expect(v.timers.at(-1)?.delay).toBe(4000)
+    expect(v.random).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(["expiry", "recovery-failure"] as const)(
+    "preserves only the server floor at same-owner %s",
+    async (boundary) => {
+      const v = await setup()
+      wire.reply(PAGE)
+      v.activate()
+      await flush()
+      v.fail("http", 503, 750) // local wait is longer; only the server remainder survives.
+      v.actions.loadMore()
+      await flush()
+      const oldTimer = v.timers[0]
+      v.tick(250, false)
+      if (boundary === "expiry") v.advance(900_000)
+      else {
+        const flight = v.h.runtime.actions.retryRefresh()
+        v.attempt.renewals[0].resolve(authFailure("refresh-unavailable", "retry-refresh"))
+        await flight
+      }
+      expect(v.view()).toEqual({ status: "auth-recovery-required", rows: [], hasMore: false })
+      expect(oldTimer.cancel).toHaveBeenCalled()
+      v.actions.retryRenewal()
+      v.renew(v.attempt, boundary === "expiry" ? 0 : 1)
+      await flush()
+      expect(v.view()).toEqual({
+        status: "idle",
+        rows: [],
+        hasMore: false,
+        retryPhase: "renewed-but-waiting",
+      })
+      const snapshot = v.view()
+      oldTimer.fire()
+      expect(v.view()).toBe(snapshot)
+      v.activate()
+      v.tick(499, false)
+      v.ordinaryActions()
+      v.actions.retry()
+      expect(v.list).toHaveBeenCalledTimes(2)
+      v.tick(1)
+      expect(v.view().retryPhase).toBe("explicit-initial-load-ready")
+      expect(v.list).toHaveBeenCalledTimes(2)
+      v.actions.restart()
+      expect(v.list).toHaveBeenCalledTimes(2)
+      v.fail("network", null)
+      v.actions.loadInitial()
+      await flush()
+      expect(v.list.mock.calls.at(-1)?.[0]).not.toHaveProperty("cursor")
+      expect(v.timers.at(-1)?.delay).toBe(1000)
+    },
+  )
+
+  it.each(["logout", "replacement", "forbidden", "unmount"] as const)(
+    "extended waits survive renewal but are retired on %s",
+    async (retire) => {
+      const v = await setup()
+      v.fail("http", 429, "beyond-range")
+      const off = v.activate()
+      await flush()
+      expect(v.view().retryPhase).toBe("extended-wait")
+      expect(v.timers).toHaveLength(0)
+      v.advance(900_000)
+      v.actions.retryRenewal()
+      v.renew()
+      await flush()
+      expect(v.view()).toEqual({
+        status: "idle",
+        rows: [],
+        hasMore: false,
+        retryPhase: "extended-wait",
+      })
+      v.ordinaryActions()
+      v.actions.retry()
+      expect(v.list).toHaveBeenCalledTimes(1)
+      if (retire === "unmount") off()
+      else {
+        if (retire === "logout") v.h.runtime.actions.logout()
+        if (retire === "forbidden") {
+          v.h.runtime.credentials.invalidateIfCurrent(
+            (await acquire(v.h.runtime)).identity,
+            "forbidden",
+          )
+          expect(v.view().status).toBe("forbidden")
+        }
+        await v.signIn()
+      }
+      wire.reply({ items: [], nextCursor: null })
+      if (retire === "unmount") v.activate()
+      else v.actions.loadInitial()
+      await flush()
+      expect(v.view().status).toBe("empty")
+      expect(v.list).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  it("charges 401 then replayed 503 as one logical attempt", async () => {
+    const v = await setup()
+    v.fail("network", null)
+    v.activate()
+    await flush()
+    v.tick(1000)
+    wire.reply({}, 401)
+    wire.reply({}, 503)
+    v.actions.retry()
+    await flush()
+    v.renew()
+    await flush()
+    expect(wire.fetch).toHaveBeenCalledTimes(2)
+    expect(v.attempt.refresh).toHaveBeenCalledTimes(1)
+    expect(v.list).toHaveBeenCalledTimes(2)
+    expect(v.timers.at(-1)?.delay).toBe(2000)
+  })
+})
 
 describe("listing controller pure store and safe interface", () => {
   it("constructs and reads deterministic server snapshots without browser/auth work", () => {
@@ -331,13 +802,15 @@ describe("listing controller pagination", () => {
       rows,
       hasMore: true,
       error: { kind: "http", status: 503 },
-      retryable: true,
+      retryPhase: "waiting",
+      retryable: false,
     })
     value.controller.actions.loadInitial()
     value.controller.actions.loadMore()
     await flush()
     expect(wire.fetch).toHaveBeenCalledTimes(2)
     wire.reply({ items: [], nextCursor: null })
+    vi.advanceTimersByTime(1000)
     value.controller.actions.retry()
     value.controller.actions.retry()
     await flush()
@@ -874,7 +1347,8 @@ describe("listing controller safe failures and discard outcomes", () => {
         rows: [],
         hasMore: false,
         error: { kind: "http", status },
-        retryable: status === 429 || status >= 500,
+        retryable: false,
+        ...(status === 429 || status >= 500 ? { retryPhase: "waiting" } : {}),
       })
       if (status === 400 || status === 404) {
         value.controller.actions.retry()
@@ -882,6 +1356,7 @@ describe("listing controller safe failures and discard outcomes", () => {
         expect(wire.fetch).toHaveBeenCalledTimes(1)
       } else {
         wire.reply({ items: [], nextCursor: null })
+        vi.advanceTimersByTime(1000)
         value.controller.actions.retry()
         value.controller.actions.retry()
         await flush()
@@ -909,7 +1384,8 @@ describe("listing controller safe failures and discard outcomes", () => {
         rows: [],
         hasMore: false,
         error: { kind, status: null },
-        retryable: kind === "network" || kind === "timeout",
+        retryable: false,
+        ...(kind === "network" || kind === "timeout" ? { retryPhase: "waiting" } : {}),
       })
       await flush()
       expect(list).toHaveBeenCalledTimes(1)
@@ -1166,8 +1642,10 @@ describe("listing controller additional real publication and concurrency races",
       rows: [],
       hasMore: false,
       error: { kind: "network", status: null },
-      retryable: true,
+      retryable: false,
+      retryPhase: "waiting",
     })
+    vi.advanceTimersByTime(1000)
     wire.reply({ items: [], nextCursor: null })
     value.controller.actions.retry()
     await flush()
@@ -1189,8 +1667,10 @@ describe("listing controller additional real publication and concurrency races",
       rows: [],
       hasMore: false,
       error: { kind: "timeout", status: null },
-      retryable: true,
+      retryable: false,
+      retryPhase: "waiting",
     })
+    vi.advanceTimersByTime(1000)
     wire.reply()
     value.controller.actions.retry()
     await flush()
