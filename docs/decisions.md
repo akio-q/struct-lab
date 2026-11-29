@@ -371,3 +371,13 @@ existing approvals; account modifications require separate authorization.
 P5-07 minimatch/reduced-motion, P5-08/P5-09 CORS, P5-09 deployed Vercel Node 24
 and device tracking, updated Node 24 CI execution, and SDK migration ownership
 remain open. No AWS, backend or deployment decision changes here.
+
+## P5-07.6 acceptance clarification — 2026-11-29
+
+**Status:** P5-07 complete with operator-reported manual playground acceptance; [P5-07 acceptance](p5-07-acceptance.md) is authoritative for this checkpoint. This dated clarification does not rewrite prior P5-05/P5-06 decisions or evidence.
+
+The temporary minimatch advisory acceptance in ADR-009 ended with a lockfile-only compatible-parent remediation: minimatch 10.2.6 is absent; 11.0.9 and unaffected 3.1.5 remain. No unverified major override was used. Broader parent-supported transitive updates were accepted, including shadcn 4.23.1 and ts-morph 28.0.0. The three pre-existing ESLint-plugin peer-range exclusions are **not** resolved; the peer check exits 1.
+
+The existing array `AnimatePresence initial={false}` boundary now encompasses slots and items, preventing the documented first-render reduced-motion slot mismatch. The decorative initial normal-motion slot entrance was intentionally removed. Subsequent motion remains, and the LOW coupled slot-removal timing behavior is accepted as nonblocking after operator visual inspection, not removed. The regression's cold-navigation and diagnostic-timing limits remain. This is a narrow implementation/acceptance disposition, not a new architecture requirement.
+
+P5-08 — End-to-end verification — is next for Andrii under the unchanged roadmap. CR-1 and A-05 remain mandatory P5-08 gates without waiver; actual BFCache and live password challenge are unverified, with separate account-change approval required for the latter. P5-06 remains qualified, live multi-page pagination unverified, and all browser/CORS, CI, deployment, device-tracking and SDK-migration obligations remain. AWS stays on the Free Plan. **Production release is NOT AUTHORIZED.**

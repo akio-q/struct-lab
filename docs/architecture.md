@@ -344,6 +344,8 @@ Sections:
 - Removed links retract with `pathLength: 0`
 - Hidden panels pause playback and do not run animation loops
 
+For the array canvas, the existing `AnimatePresence initial={false}` boundary includes both slot backgrounds and items. On server render and first client hydration this suppresses the decorative initial slot fade/scale entrance, avoiding a reduced-motion preference mismatch; subsequent slot/item entrances, item layout and exits remain subject to the existing motion preference. Slots use `slot-N` keys, distinct from stable `array-item-N` item IDs. Capacity grows during dynamic overflow and can decrease visually when stepping or resetting backward across growth, not through a separate shrink operation. The shared presence boundary can briefly retain exiting slot backgrounds until an exiting item completes; P5-07 operator inspection reported no noticeable defect, and the behavior remains. See [P5-07 acceptance](p5-07-acceptance.md).
+
 ## Performance
 
 - `MotionProvider` wraps the app in `LazyMotion` with `strict` and loads the `domMax` feature bundle asynchronously, so layout and animation features stay off the critical path.

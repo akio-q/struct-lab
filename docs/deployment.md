@@ -4,7 +4,7 @@ StructLab is a Next.js App Router application with a public playground, registra
 
 ## Target
 
-Vercel is the reference host. The repository contains no `vercel.json`. The defaults below describe the frontend build; production integration environment setup and acceptance remain P5-09 work. P5-06 protected listing implementation has qualified local manual acceptance, **not** production or deployment approval. The [P5-06 acceptance record](p5-06-acceptance.md) tracks current mandatory release gates; the [P5-05 record](p5-05-acceptance.md) preserves the earlier authentication checkpoint.
+Vercel is the reference host. The repository contains no `vercel.json`. The defaults below describe the frontend build; production integration environment setup and acceptance remain P5-09 work. P5-06 protected listing retains qualified local manual acceptance; P5-07 minimatch/hydration hardening has completed local acceptance, **not** production or deployment approval. The [P5-07 acceptance record](p5-07-acceptance.md) tracks the current handoff and gates; the [P5-06 record](p5-06-acceptance.md) preserves qualified listing acceptance and the [P5-05 record](p5-05-acceptance.md) preserves the earlier authentication checkpoint.
 
 | Setting         | Value                               |
 | --------------- | ----------------------------------- |
@@ -108,3 +108,4 @@ Update the repository links if the canonical URL changes.
 - [Collaboration conventions](conventions.md) — branches, commits, and quality gates
 - [Contributing](contributing.md) — local setup and pull request flow
 - [P5-06 acceptance](p5-06-acceptance.md) — qualified manual results and mandatory release gates
+- [P5-07 acceptance](p5-07-acceptance.md) — completed hardening, evidence limits and P5-08 handoff

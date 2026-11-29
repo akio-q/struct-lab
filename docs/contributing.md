@@ -106,7 +106,7 @@ Rules that keep modules independent:
 - **Component tests:** shared primitives and controls when behavior is not already covered.
 - **End-to-end tests (Playwright):** user-visible flows such as tab switching, URL sync, operation controls, and the mobile layout. Add one when a change alters a flow the suite already covers.
 
-If a dev server is already running on port 3000, Playwright reuses it instead of starting its own. Stop it first when you want the suite to run against a freshly started server.
+`playwright.config.ts` sets `reuseExistingServer: false`: Playwright requires its own fresh, synthetically configured port-3000 server and does **not** reuse an existing development server. Stop and identify any process listening on port 3000 before `pnpm test:e2e`; do not run the suite against a live-configured server. The test fixture blocks unexpected browser requests and the test-server preload blocks selected AWS traffic; neither is a universal network-egress sandbox.
 
 ## UI changes
 

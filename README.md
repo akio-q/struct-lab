@@ -27,7 +27,7 @@ v1.0.0 is released. All five structures are complete.
 
 See the [roadmap](docs/roadmap.md) for the full plan and the [changelog](CHANGELOG.md) for release contents.
 
-Post-v1 integration: P5-06 protected student listing is **implementation complete with qualified manual acceptance** (2026-11-29). Live multi-page pagination and other release checks remain open; production release is **not authorized**. See the [P5-06 acceptance record](docs/p5-06-acceptance.md). P5-07 is the next development stage.
+Post-v1 integration: P5-06 protected student listing retains **qualified manual acceptance**. P5-07 navigation and security hardening is **complete** (2026-11-29): the minimatch advisory was remediated and the array reduced-motion hydration warning corrected with automated, independent, and operator-reported manual acceptance. [P5-07 acceptance](docs/p5-07-acceptance.md) records the evidence and limits; [P5-06 acceptance](docs/p5-06-acceptance.md) retains its qualified scope. P5-08 end-to-end verification is next. Live multi-page pagination and mandatory release gates remain open; production release is **not authorized**.
 
 ## Requirements
 
@@ -157,6 +157,7 @@ Do not commit directly to `main`. Keep feature work on a personal branch and mer
 - [Collaboration conventions](docs/conventions.md)
 - [Contributing](docs/contributing.md)
 - [Deployment](docs/deployment.md)
+- [P5-07 acceptance and P5-08 handoff](docs/p5-07-acceptance.md)
 - [Architecture decisions](docs/decisions.md)
 - [Agent instructions](AGENTS.md)
 
