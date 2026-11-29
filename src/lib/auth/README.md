@@ -30,9 +30,10 @@ Duplicate submissions during an active operation return `operation-in-progress` 
 
 Every retired/new authentication lifecycle has a fresh private `Symbol` generation. Each asynchronous operation has distinct object identity, captures its generation and (for refresh) its token revision, and owns its timer and bounded result promise. Only the current operation may commit. Every accepted credential replacement increments the private revision and creates an opaque identity authenticated by a private `WeakMap`. Neither JSON nor a fabricated object can recreate it. Generation identity protects against revision reuse across lifecycles. Stale callbacks, timer delivery and cleanup cannot overwrite or dispose a newer attempt/flight, even if the adapter delivered a result before logout but the runtime has not consumed it yet.
 
-**P5-06.5c-F1 — durable recovery-failure boundary:** the runtime also owns a private symbol,
-read through the pure internal `getRecoveryFailureEpoch()`. Only an **accepted** recoverable
-`refresh-unavailable` + `retry-refresh` changes it, before settling or publishing that failure.
+**P5-06.5c-F2 — durable protected-data invalidation:** the runtime owns one private symbol,
+read through the pure internal `getProtectedDataInvalidationEpoch()`. An **accepted** recoverable
+`refresh-unavailable` + `retry-refresh` changes it before settling/publishing that failure, preserving
+F1's A-01 guarantees. Observed renewable local access expiry also changes it before publication.
 The new symbol is never reused or reset, including after successful recovery, logout or sign-in.
 This is neither session generation nor token revision: transient failure preserves the renewable
 session/current identity but blocks credential use. Success still replaces the credential revision;
@@ -45,7 +46,23 @@ confirmed retirement boundary. Internal listing consumers now compare the durabl
 notifications and at point of use; no new lifecycle notification API is needed. The marker contains
 no data and never enters React, UI actions, results, URLs or persistence. See the approved narrow
 [ADR-009 clarification](../../../docs/decisions.md#p5-065c-f1-clarification-durable-recovery-failure-boundary--2026-11-29)
-and [checkpoint evidence](../../../docs/p5-06-5c-f1.md).
+and historical [F1 evidence](../../../docs/p5-06-5c-f1.md). F2 generalizes that single marker rather
+than adding parallel epochs. Its [approved expiry clarification](../../../docs/decisions.md#p5-065c-f2-clarification-renewable-local-expiry--2026-11-29)
+and [F2 evidence](../../../docs/p5-06-5c-f2.md) describe A-09.
+
+Renewable expiry is centralized: the expiry timer, credential point-of-use and the shared entry
+to a **new** refresh flight establish the same boundary. Acquisition, rejected-credential renewal
+and explicit retry therefore cannot bypass actual expiry when timer delivery is delayed. Entry
+checks existing flights first: expiry of an already blocked/revoked old handle during valid renewal
+does not invalidate that flight. Already blocked failed-renewal state was invalidated by A-01.
+
+Expiry is latched once per current credential identity (generation/revision authenticated), before
+observers run. Repeat expired reads/old timer callbacks do not rotate or republish it, even if wall
+time later moves backward. Credential replacement resets only this deduplication latch, never the
+durable epoch. Safety-window entry at positive remaining lifetime is not actual expiry. A new
+accepted credential can establish its own later expiry. Generation retirement still handles logout,
+replacement, terminal failure and document retirement. Expiry itself starts no network activity;
+already requested on-demand/explicit recovery remains allowed and joins reentrant recovery once.
 
 ### Application deadlines and credential validity
 

@@ -84,16 +84,19 @@ When an operation runs from an earlier frame, future frames are discarded before
 
 ## Teacher sign-in boundary (P5-05)
 
-**P5-06.5c-F1 narrow clarification:** internal listing lifetimes also capture a runtime-owned opaque
-Recovery Failure Epoch, changed before an accepted recoverable-refresh failure settles/publishes and
-never reset after recovery. Generation still identifies authentication retirement; revision still
-identifies credential replacement. The failure boundary instead retires old listing operations,
+**P5-06.5c-F2 narrow clarification:** internal listing lifetimes capture one runtime-owned opaque
+Protected Data Invalidation Epoch, generalizing F1's marker. It changes before accepted recoverable
+refresh failure or observed renewable local expiry publishes and never resets after recovery.
+Generation still identifies authentication retirement; revision still identifies credential replacement.
+The nonterminal boundary instead retires old listing operations,
 tickets and controller pages without disposing the renewable session. Existing notifications and
 point-of-use checks observe it independently of sanitized snapshots; controller clearing precedes
 old abort callbacks. No UI/public-hook/SDK/transport architecture changes. See the
 [ADR-009 clarification](decisions.md#p5-065c-f1-clarification-durable-recovery-failure-boundary--2026-11-29)
-and [F1 evidence/limitations](p5-06-5c-f1.md), including the separate unresolved local-expiry ordering
-issue. This does not complete all P5-06.5c hardening or authorize live acceptance/release.
+and historical [F1 evidence](p5-06-5c-f1.md). The [F2 clarification/evidence](p5-06-5c-f2.md) records
+centralized once-per-current-credential expiry across timer, point-of-use and new renewal entry,
+including delayed timers. Benign refreshes and valid flights crossing old-token expiration remain
+distinct. This does not complete all P5-06.5c hardening or authorize live acceptance/release.
 
 P5-05 is **COMPLETE WITH APPROVED VERIFICATION DEFERRALS**. See the authoritative [acceptance record](p5-05-acceptance.md) for offline evidence, independent review, operator live sign-in acceptance and remaining release gates. P5-06.1–P5-06.4 protected HTTP integration and the admin listing UI are implemented; live teacher authorization and the independent audit remain P5-06.6/P5-06.5. This status does not authorize production release.
 

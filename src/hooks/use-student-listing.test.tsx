@@ -305,52 +305,63 @@ describe("useStudentListing route ownership and Strict Mode", () => {
 })
 
 describe("useStudentListing subscribed state and security", () => {
-  it("Strict Mode cannot restore accepted rows after externally nested recovery or expose its epoch", async () => {
-    const { attempt } = await source.signIn()
-    let recovered = false
-    const off = source.h.runtime.subscribe(() => {
-      if (!recovered && source.h.runtime.getSnapshot().status === "recoverable-failure") {
-        recovered = true
-        void source.h.runtime.actions.retryRefresh()
+  it.each(["failure", "expiry"] as const)(
+    "Strict Mode cannot restore accepted rows after nested %s recovery or expose its epoch",
+    async (boundary) => {
+      const { attempt } = await source.signIn()
+      let recovered = false
+      const off = source.h.runtime.subscribe(() => {
+        const snapshot = source.h.runtime.getSnapshot()
+        if (
+          !recovered &&
+          (boundary === "failure"
+            ? snapshot.status === "recoverable-failure"
+            : snapshot.status === "expired" && snapshot.recovery === "retry-refresh")
+        ) {
+          recovered = true
+          void source.h.runtime.actions.retryRefresh()
+        }
+      })
+      try {
+        wire.reply()
+        const view = renderHook(() => useStudentListing(), { wrapper })
+        await act(flush)
+        expect(view.result.current.snapshot.rows).toHaveLength(1)
+        const epoch = source.h.runtime.getProtectedDataInvalidationEpoch()
+        await act(async () => {
+          if (boundary === "failure") {
+            const failed = source.h.runtime.actions.retryRefresh()
+            attempt.renewals[0].resolve(authFailure("refresh-unavailable", "retry-refresh"))
+            await failed
+          } else source.advance(900_000)
+          await flush()
+        })
+        expect(source.h.runtime.getProtectedDataInvalidationEpoch()).not.toBe(epoch)
+        expect(view.result.current.snapshot.rows).toEqual([])
+        await act(async () => {
+          source.renew(attempt, boundary === "failure" ? 1 : 0)
+          await flush()
+        })
+        view.rerender()
+        await act(flush)
+        expect(view.result.current.snapshot).toEqual({ status: "idle", rows: [], hasMore: false })
+        expect(Reflect.ownKeys(view.result.current).sort()).toEqual(["actions", "snapshot"])
+        expect(Reflect.ownKeys(view.result.current.snapshot).sort()).toEqual([
+          "hasMore",
+          "rows",
+          "status",
+        ])
+        expect(Reflect.ownKeys(source.h.runtime.getSnapshot()).sort()).toEqual([
+          "status",
+          "teacherHint",
+        ])
+        expect(wire.fetch).toHaveBeenCalledTimes(1)
+        expect(attempt.refresh).toHaveBeenCalledTimes(boundary === "failure" ? 2 : 1)
+      } finally {
+        off()
       }
-    })
-    try {
-      wire.reply()
-      const view = renderHook(() => useStudentListing(), { wrapper })
-      await act(flush)
-      expect(view.result.current.snapshot.rows).toHaveLength(1)
-      const epoch = source.h.runtime.getRecoveryFailureEpoch()
-      await act(async () => {
-        const failed = source.h.runtime.actions.retryRefresh()
-        attempt.renewals[0].resolve(authFailure("refresh-unavailable", "retry-refresh"))
-        await failed
-        await flush()
-      })
-      expect(source.h.runtime.getRecoveryFailureEpoch()).not.toBe(epoch)
-      expect(view.result.current.snapshot.rows).toEqual([])
-      await act(async () => {
-        source.renew(attempt, 1)
-        await flush()
-      })
-      view.rerender()
-      await act(flush)
-      expect(view.result.current.snapshot).toEqual({ status: "idle", rows: [], hasMore: false })
-      expect(Reflect.ownKeys(view.result.current).sort()).toEqual(["actions", "snapshot"])
-      expect(Reflect.ownKeys(view.result.current.snapshot).sort()).toEqual([
-        "hasMore",
-        "rows",
-        "status",
-      ])
-      expect(Reflect.ownKeys(source.h.runtime.getSnapshot()).sort()).toEqual([
-        "status",
-        "teacherHint",
-      ])
-      expect(wire.fetch).toHaveBeenCalledTimes(1)
-      expect(attempt.refresh).toHaveBeenCalledTimes(2)
-    } finally {
-      off()
-    }
-  })
+    },
+  )
 
   it("reflects synchronous invalidation without an independent React copy of protected rows", async () => {
     await source.signIn()

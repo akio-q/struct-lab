@@ -11,7 +11,7 @@ import type {
   AuthSnapshot,
   CredentialIdentity,
   CredentialResult,
-  RecoveryFailureEpoch,
+  ProtectedDataInvalidationEpoch,
 } from "@/lib/auth/runtime-types"
 import type {
   AuthOutcome,
@@ -50,6 +50,11 @@ type Challenge = {
   deadline: ClockSample
   attributes: readonly RequiredAttributeDescriptor[]
   cancelTimer(): void
+}
+
+/** Distinguishes a live flight from a settled failure/obsolete result. */
+function isOperation(value: Operation | Failure | typeof OBSOLETE): value is Operation {
+  return "promise" in value
 }
 
 function failure(
@@ -112,7 +117,8 @@ class Runtime implements AuthRuntime {
   #challenge: Challenge | null = null
   #generation = Symbol()
   #revision = 0
-  #recoveryFailureEpoch: RecoveryFailureEpoch = Symbol()
+  #protectedDataInvalidationEpoch: ProtectedDataInvalidationEpoch = Symbol()
+  #expiredIdentity: CredentialIdentity | null = null
   #identity: CredentialIdentity | null = null
   #identities = new WeakMap<CredentialIdentity, { generation: symbol; revision: number }>()
   #blocked = false
@@ -161,7 +167,8 @@ class Runtime implements AuthRuntime {
 
   getSnapshot = (): AuthSnapshot => this.#snapshot
 
-  getRecoveryFailureEpoch = (): RecoveryFailureEpoch => this.#recoveryFailureEpoch
+  getProtectedDataInvalidationEpoch = (): ProtectedDataInvalidationEpoch =>
+    this.#protectedDataInvalidationEpoch
 
   subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener)
@@ -292,6 +299,7 @@ class Runtime implements AuthRuntime {
     this.#attempt = null
     this.#session = null
     this.#identity = null
+    this.#expiredIdentity = null
     this.#blocked = false
     operation?.cancelTimer()
     this.#challenge?.cancelTimer()
@@ -453,6 +461,7 @@ class Runtime implements AuthRuntime {
       ++this.#revision
       const identity = Object.freeze(new Identity())
       this.#identity = identity
+      this.#expiredIdentity = null
       this.#identities.set(identity, { generation: this.#generation, revision: this.#revision })
       this.#armExpiry(identity, info.remaining)
       this.#settle(operation, COMPLETED)
@@ -515,7 +524,7 @@ class Runtime implements AuthRuntime {
     ) {
       // Durable before settlement/publication: nested recovery can obscure the failure snapshot,
       // but must never revive listing work or private pages from before this boundary.
-      this.#recoveryFailureEpoch = Symbol()
+      this.#protectedDataInvalidationEpoch = Symbol()
       this.#blocked = true
       this.#settle(operation, result)
       this.#publish({
@@ -551,6 +560,24 @@ class Runtime implements AuthRuntime {
     }
   }
 
+  /** Once per current credential identity; repeat reads must not retire post-boundary recovery. */
+  #expireAccess(identity: CredentialIdentity): void {
+    if (
+      !this.#matches(identity) ||
+      this.#expiredIdentity === identity ||
+      this.#flight ||
+      this.#blocked ||
+      this.#operation
+    )
+      return
+    this.#expiredIdentity = identity
+    this.#protectedDataInvalidationEpoch = Symbol()
+    this.#cancelExpiry?.()
+    this.#cancelExpiry = null
+    // Both the identity latch and durable boundary precede any reentrant recovery observer.
+    this.#publish({ status: "expired", reason: "access-expired", recovery: "retry-refresh" })
+  }
+
   #armExpiry(identity: CredentialIdentity, remaining: number): void {
     this.#cancelExpiry?.()
     this.#cancelExpiry = this.#deps.schedule(
@@ -563,22 +590,27 @@ class Runtime implements AuthRuntime {
           return
         }
         if (info.remaining > 0) this.#armExpiry(identity, info.remaining)
-        else if (!this.#operation && !this.#blocked)
-          this.#publish({ status: "expired", reason: "access-expired", recovery: "retry-refresh" })
+        else this.#expireAccess(identity)
       },
       Math.max(0, Math.ceil(remaining * 1000)),
     )
   }
 
-  #refresh(): Operation | Failure {
+  #refresh(): Operation | Failure | typeof OBSOLETE {
     if (this.#flight && this.#current(this.#flight)) return this.#flight
     if (this.#operation) return failure("operation-in-progress", "wait")
     if (!this.#attempt || !this.#session) return failure("credential-unavailable")
-    if (!this.#info()) {
+    const info = this.#info()
+    if (!info) {
       const result = failure("credential-unavailable")
       this.#terminal(result)
       return result
     }
+    const generation = this.#generation
+    if (info.remaining <= 0 && this.#identity) this.#expireAccess(this.#identity)
+    // Expiry observers may synchronously start recovery or replace/retire the session.
+    if (generation !== this.#generation || !this.#browser()) return OBSOLETE
+    if (this.#flight && this.#current(this.#flight)) return this.#flight
     const attempt = this.#attempt
     const operation = this.#begin("refresh", AUTH_TIMING.refreshMs)
     this.#flight = operation
@@ -587,7 +619,7 @@ class Runtime implements AuthRuntime {
     // Refresh already blocks its use; only the replacement needs an expiry timer.
     this.#cancelExpiry?.()
     this.#cancelExpiry = null
-    this.#publish({ status: "refreshing", teacherHint: this.#info()!.metadata.teacherHint })
+    this.#publish({ status: "refreshing", teacherHint: info.metadata.teacherHint })
     this.#invoke(operation, () => attempt.refresh())
     return operation
   }
@@ -596,7 +628,7 @@ class Runtime implements AuthRuntime {
     if (!this.#browser()) return failure("browser-required", "none")
     this.#checkDeadlines()
     const operation = this.#refresh()
-    return operation.kind === "failure" ? operation : operation.promise
+    return isOperation(operation) ? operation.promise : operation
   }
 
   #lease(identity: CredentialIdentity): AccessCredential {
@@ -610,7 +642,7 @@ class Runtime implements AuthRuntime {
         return null
       }
       if (info.remaining <= 0) {
-        this.#publish({ status: "expired", reason: "access-expired", recovery: "retry-refresh" })
+        this.#expireAccess(identity)
         return null
       }
       // A delayed consumer must reacquire through the asynchronous safety-window gate.
@@ -663,9 +695,9 @@ class Runtime implements AuthRuntime {
     if (!this.#blocked && !this.#flight && info.remaining > AUTH_TIMING.safetySeconds)
       return Promise.resolve({ kind: "credential", credential: this.#lease(this.#identity) })
     const operation = this.#refresh()
-    return operation.kind === "failure"
-      ? Promise.resolve(operation)
-      : this.#afterRefresh(operation, generation)
+    return isOperation(operation)
+      ? this.#afterRefresh(operation, generation)
+      : Promise.resolve(operation)
   }
 
   #renewRejected(identity: CredentialIdentity): Promise<CredentialResult> {
@@ -677,9 +709,9 @@ class Runtime implements AuthRuntime {
     if (entry.generation !== this.#generation) return Promise.resolve(OBSOLETE)
     if (entry.revision !== this.#revision) return this.#acquire()
     const operation = this.#refresh()
-    return operation.kind === "failure"
-      ? Promise.resolve(operation)
-      : this.#afterRefresh(operation, entry.generation)
+    return isOperation(operation)
+      ? this.#afterRefresh(operation, entry.generation)
+      : Promise.resolve(operation)
   }
 }
 

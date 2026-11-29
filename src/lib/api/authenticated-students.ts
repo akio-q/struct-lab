@@ -12,7 +12,7 @@ import type {
   AccessCredential,
   AuthRuntime,
   CredentialResult,
-  RecoveryFailureEpoch,
+  ProtectedDataInvalidationEpoch,
 } from "@/lib/auth/runtime-types"
 
 /** INTERNAL: only the future listing controller consumes this module, never React/SSR. */
@@ -111,7 +111,7 @@ class ListingOperation {
   #working: object | null = this.#identity
   #document = window.document
   #runtime: AuthRuntime
-  #recoveryFailureEpoch: RecoveryFailureEpoch
+  #protectedDataInvalidationEpoch: ProtectedDataInvalidationEpoch
   #deps: AdapterDependencies
   #options: ListStudentsOptions
   #timeoutMs: number
@@ -124,7 +124,7 @@ class ListingOperation {
 
   constructor(runtime: AuthRuntime, deps: AdapterDependencies, options: ListStudentsOptions) {
     this.#runtime = runtime
-    this.#recoveryFailureEpoch = runtime.getRecoveryFailureEpoch()
+    this.#protectedDataInvalidationEpoch = runtime.getProtectedDataInvalidationEpoch()
     this.#deps = deps
     this.#options = options
     this.#timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
@@ -165,7 +165,9 @@ class ListingOperation {
     if (this.#options.signal?.aborted) this.#finish(CANCELLED)
     else if (typeof window === "undefined" || window.document !== this.#document)
       this.#finish(OBSOLETE)
-    else if (this.#runtime.getRecoveryFailureEpoch() !== this.#recoveryFailureEpoch)
+    else if (
+      this.#runtime.getProtectedDataInvalidationEpoch() !== this.#protectedDataInvalidationEpoch
+    )
       this.#finish(
         this.#runtime.getSnapshot().status === "recoverable-failure"
           ? (this.#authGate() ?? AUTH_REQUIRED)
@@ -358,7 +360,7 @@ class ListingOperation {
     const runtime = this.#runtime
     const ownerDocument = this.#document
     const signal = this.#options.signal
-    const recoveryFailureEpoch = this.#recoveryFailureEpoch
+    const protectedDataInvalidationEpoch = this.#protectedDataInvalidationEpoch
     publications.set(ticket, {
       page,
       current: () =>
@@ -367,10 +369,10 @@ class ListingOperation {
         !signal?.aborted &&
         typeof window !== "undefined" &&
         window.document === ownerDocument &&
-        runtime.getRecoveryFailureEpoch() === recoveryFailureEpoch &&
+        runtime.getProtectedDataInvalidationEpoch() === protectedDataInvalidationEpoch &&
         runtime.credentials.isCurrent(credential.identity) &&
         credential.isCurrent() &&
-        runtime.getRecoveryFailureEpoch() === recoveryFailureEpoch,
+        runtime.getProtectedDataInvalidationEpoch() === protectedDataInvalidationEpoch,
     })
     this.#finish(ticket)
   }

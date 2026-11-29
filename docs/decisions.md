@@ -281,6 +281,39 @@ evidence. See [F1 evidence](p5-06-5c-f1.md). The separately confirmed renewable-
 issue is outside this marker's approved scope and requires separate authorization. Remaining audit
 hardening and all live/release gates remain open. The historical P5-05 acceptance record is unchanged.
 
+### P5-06.5c-F2 clarification: Renewable local expiry — 2026-11-29
+
+**Status:** Operator-approved narrow generalization of F1's nonterminal invalidation mechanism.
+The original ADR-009 and dated F1 evidence remain historical records, not rewritten acceptance.
+
+A-09 confirmed that synchronous recovery from renewable `expired` can obscure that snapshot for
+later listing listeners, restoring previously accepted rows/cursor depending on subscriber order.
+No shipped synchronous UI trigger, backend bypass, cross-account disclosure or live AWS impact
+was established. Generalize the existing single marker to **ProtectedDataInvalidationEpoch** with
+pure internal `getProtectedDataInvalidationEpoch()`; do not retain a parallel failure-only marker.
+
+Both accepted recoverable-refresh failure and observed renewable access expiry replace the opaque
+symbol before observers. Expiry is established centrally once per current credential identity,
+before publication, from timer, credential use or entry to a new refresh flight. Repeated observation
+of that identity does not rotate/re-publish expiry. The latch resets on credential replacement or
+generation retirement; the durable epoch never resets. Positive remaining lifetime inside the
+60-second safety window is not expiry. Join an existing valid flight before inspecting its old
+possibly revoked handle; crossing old-token expiration during that flight is not another boundary.
+Previously blocked failed-renewal state already has its failure invalidation boundary.
+
+New-flight entry detects actual expiry even with delayed timers and rechecks generation/flight
+after reentrant expiry observers. Requested on-demand/explicit recovery can still proceed or join
+one nested flight; logout/replacement instead makes the outer request obsolete. A listing captured
+before the boundary, including its detecting operation, must retire without adopting a new epoch.
+A legitimate new operation after the boundary may acquire/join recovery. Controller-owned explicit
+recovery after processed expiry still restarts page one; external recovery stays idle. No new
+automatic GET/reacquisition/renewal loop, second renewal action or fresh-sign-in policy is introduced.
+
+F1's adapter, private-ticket and controller cleanup obligations now apply to both events. Generation,
+revision, controller lifecycle and operation identities remain distinct. SDK, clocks/drift, deadlines,
+safety window, generic transport, UI/public hooks, subscriptions and all release gates stay unchanged.
+See [F2 evidence](p5-06-5c-f2.md); this does not complete P5-06 or other audit hardening.
+
 ## ADR-010: Frontend Node.js 24 runtime standardization
 
 **Status:** Accepted — 2026-11-28, with explicit operator approval

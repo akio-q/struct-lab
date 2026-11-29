@@ -212,31 +212,31 @@ describe.each(["recovery-first", "listing-first"] as const)("A-01 %s", (order: O
   })
 })
 
-describe("durable recovery failure epoch", () => {
+describe("durable protected-data invalidation epoch", () => {
   it("is pure, changes before observers, persists through recovery, and is distinct from revision/generation", async () => {
     const runtime = source.h.runtime
-    const initial = runtime.getRecoveryFailureEpoch()
+    const initial = runtime.getProtectedDataInvalidationEpoch()
     expect(typeof initial).toBe("symbol")
-    expect(runtime.getRecoveryFailureEpoch()).toBe(initial)
+    expect(runtime.getProtectedDataInvalidationEpoch()).toBe(initial)
     expect(source.h.attempts).toHaveLength(0)
     expect(source.h.timers).toHaveLength(0)
     const { attempt } = await source.signIn()
     const old = await acquire(runtime)
-    expect(runtime.getRecoveryFailureEpoch()).toBe(initial)
+    expect(runtime.getProtectedDataInvalidationEpoch()).toBe(initial)
     const seen: symbol[] = []
     cleanups.push(
       runtime.subscribe(() => {
         if (runtime.getSnapshot().status === "recoverable-failure")
-          seen.push(runtime.getRecoveryFailureEpoch())
+          seen.push(runtime.getProtectedDataInvalidationEpoch())
       }),
     )
     const invalidation = vi.fn()
     cleanups.push(runtime.subscribeInvalidation(invalidation))
     const flight = runtime.actions.retryRefresh()
-    expect(runtime.getRecoveryFailureEpoch()).toBe(initial)
+    expect(runtime.getProtectedDataInvalidationEpoch()).toBe(initial)
     attempt.renewals[0].resolve(transient())
     expect((await flight).kind).toBe("failure")
-    const failed = runtime.getRecoveryFailureEpoch()
+    const failed = runtime.getProtectedDataInvalidationEpoch()
     expect(failed).not.toBe(initial)
     expect(seen).toEqual([failed])
     expect(runtime.credentials.isCurrent(old.identity)).toBe(true)
@@ -259,7 +259,7 @@ describe("durable recovery failure epoch", () => {
     const recovery = runtime.actions.retryRefresh()
     source.renew(attempt, 1)
     expect(await recovery).toEqual({ kind: "completed" })
-    expect(runtime.getRecoveryFailureEpoch()).toBe(failed)
+    expect(runtime.getProtectedDataInvalidationEpoch()).toBe(failed)
     const replacement = await acquire(runtime)
     expect(replacement.identity).not.toBe(old.identity)
     expect(runtime.credentials.isCurrent(old.identity)).toBe(false)
@@ -269,22 +269,22 @@ describe("durable recovery failure epoch", () => {
     )
     expect(attempt.refresh).toHaveBeenCalledTimes(2)
     runtime.actions.logout()
-    expect(runtime.getRecoveryFailureEpoch()).toBe(failed)
+    expect(runtime.getProtectedDataInvalidationEpoch()).toBe(failed)
     await source.signIn()
-    expect(runtime.getRecoveryFailureEpoch()).toBe(failed)
+    expect(runtime.getProtectedDataInvalidationEpoch()).toBe(failed)
     expect(await runtime.credentials.renewRejected(old.identity)).toEqual({ kind: "obsolete" })
   })
 
-  it("ordinary successful refresh never changes the failure epoch", async () => {
+  it("ordinary successful refresh never changes the invalidation epoch", async () => {
     const { attempt } = await source.signIn()
     const runtime = source.h.runtime
-    const epoch = runtime.getRecoveryFailureEpoch()
+    const epoch = runtime.getProtectedDataInvalidationEpoch()
     const old = await acquire(runtime)
     const flight = runtime.actions.retryRefresh()
-    expect(runtime.getRecoveryFailureEpoch()).toBe(epoch)
+    expect(runtime.getProtectedDataInvalidationEpoch()).toBe(epoch)
     source.renew(attempt)
     expect(await flight).toEqual({ kind: "completed" })
-    expect(runtime.getRecoveryFailureEpoch()).toBe(epoch)
+    expect(runtime.getProtectedDataInvalidationEpoch()).toBe(epoch)
     expect(runtime.credentials.isCurrent(old.identity)).toBe(false)
     expect((await acquire(runtime)).isCurrent()).toBe(true)
   })
@@ -292,12 +292,12 @@ describe("durable recovery failure epoch", () => {
   it("consecutive accepted failures use fresh identities without automatic retries", async () => {
     const { attempt } = await source.signIn()
     const runtime = source.h.runtime
-    const epochs = new Set([runtime.getRecoveryFailureEpoch()])
+    const epochs = new Set([runtime.getProtectedDataInvalidationEpoch()])
     for (let index = 0; index < 3; index++) {
       const flight = runtime.actions.retryRefresh()
       attempt.renewals[index].resolve(transient())
       expect((await flight).kind).toBe("failure")
-      const epoch = runtime.getRecoveryFailureEpoch()
+      const epoch = runtime.getProtectedDataInvalidationEpoch()
       expect(epochs.has(epoch)).toBe(false)
       epochs.add(epoch)
       expect(await source.list()).toEqual({ kind: "auth-recovery-required" })
@@ -309,21 +309,22 @@ describe("durable recovery failure epoch", () => {
     expect(attempt.dispose).not.toHaveBeenCalled()
   })
 
-  it("does not change for sign-in failure, local expiry or terminal retirement", async () => {
+  it("changes for expiry but not sign-in failure or terminal retirement", async () => {
     const runtime = source.h.runtime
-    const epoch = runtime.getRecoveryFailureEpoch()
+    const epoch = runtime.getProtectedDataInvalidationEpoch()
     const pending = runtime.actions.signIn("synthetic@example.test", "synthetic-password")
     source.h.attempts[0].signInResult.resolve(authFailure("authentication-failed"))
     expect((await pending).kind).toBe("failure")
-    expect(runtime.getRecoveryFailureEpoch()).toBe(epoch)
+    expect(runtime.getProtectedDataInvalidationEpoch()).toBe(epoch)
     const { attempt } = await source.signIn()
     source.advance(900_000)
     expect(runtime.getSnapshot().status).toBe("expired")
-    expect(runtime.getRecoveryFailureEpoch()).toBe(epoch)
+    const expiredEpoch = runtime.getProtectedDataInvalidationEpoch()
+    expect(expiredEpoch).not.toBe(epoch)
     const recovery = runtime.actions.retryRefresh()
     attempt.renewals[0].resolve(authFailure("refresh-rejected"))
     expect((await recovery).kind).toBe("failure")
-    expect(runtime.getRecoveryFailureEpoch()).toBe(epoch)
+    expect(runtime.getProtectedDataInvalidationEpoch()).toBe(expiredEpoch)
     expect(attempt.dispose).toHaveBeenCalledTimes(1)
   })
 
@@ -332,14 +333,14 @@ describe("durable recovery failure epoch", () => {
     async (event) => {
       const { attempt } = await source.signIn()
       const runtime = source.h.runtime
-      const epoch = runtime.getRecoveryFailureEpoch()
+      const epoch = runtime.getProtectedDataInvalidationEpoch()
       const old = runtime.actions.retryRefresh()
       if (event === "logout") runtime.actions.logout()
       else await source.signIn(900, true, "synthetic-new-session", 0, true)
       expect(await old).toEqual({ kind: "obsolete" })
       attempt.renewals[0].resolve(transient())
       await flush()
-      expect(runtime.getRecoveryFailureEpoch()).toBe(epoch)
+      expect(runtime.getProtectedDataInvalidationEpoch()).toBe(epoch)
       expect(runtime.getSnapshot().status).toBe(
         event === "logout" ? "unauthenticated" : "authenticated",
       )
@@ -597,7 +598,7 @@ describe("controller failure-boundary reentrancy", () => {
       const failed = source.h.runtime.actions.retryRefresh()
       attempt.renewals[0].resolve(transient())
       await failed
-      const epoch = source.h.runtime.getRecoveryFailureEpoch()
+      const epoch = source.h.runtime.getProtectedDataInvalidationEpoch()
       if (event === "logout") source.h.runtime.actions.logout()
       else await source.signIn(900, true, "synthetic-new-session", 0, true)
       source.renew(attempt, 1)
@@ -609,7 +610,7 @@ describe("controller failure-boundary reentrancy", () => {
         rows: [],
         hasMore: false,
       })
-      expect(source.h.runtime.getRecoveryFailureEpoch()).toBe(epoch)
+      expect(source.h.runtime.getProtectedDataInvalidationEpoch()).toBe(epoch)
       expect(wire.fetch).toHaveBeenCalledTimes(2)
       expect(attempt.refresh).toHaveBeenCalledTimes(2)
       if (event === "replacement") {
@@ -636,7 +637,7 @@ describe("controller failure-boundary reentrancy", () => {
         if (
           !replaced &&
           owner.getSnapshot().status === "auth-recovery-required" &&
-          source.h.runtime.getRecoveryFailureEpoch() !== initialEpoch
+          source.h.runtime.getProtectedDataInvalidationEpoch() !== initialEpoch
         ) {
           replaced = true
           oldOff()
@@ -645,7 +646,7 @@ describe("controller failure-boundary reentrancy", () => {
       }),
     )
     recoverySubscriber()
-    const initialEpoch = source.h.runtime.getRecoveryFailureEpoch()
+    const initialEpoch = source.h.runtime.getProtectedDataInvalidationEpoch()
     const failed = source.h.runtime.actions.retryRefresh()
     attempt.renewals[0].resolve(transient())
     await failed

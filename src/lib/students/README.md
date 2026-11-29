@@ -125,10 +125,10 @@ During an active refresh, accepted pages/cursor may remain **private**, but the 
 resume presentation and an existing adapter replay may finish; no new automatic GET is initiated.
 On failure/expiry/retirement they are discarded, not restored from a cache.
 
-P5-06.5c-F1 adds a durable **Recovery Failure Epoch**, distinct from this controller's lifecycle
+P5-06.5c-F2 generalizes F1's marker to a durable **Protected Data Invalidation Epoch**, distinct from this controller's lifecycle
 epoch, operation identity and the runtime's generation/revision. The controller tracks it for the
 entire active route lifetime and checks it **before** snapshot-reference equality. Nested recovery
-can obscure a failure snapshot, but cannot obscure this boundary. A newly observed marker is recorded
+can obscure failure or renewable expiry snapshots, but cannot obscure this boundary. A newly observed marker is recorded
 as processed before clearing: retire the operation, advance lifecycle epoch, discard rows/cursor,
 loaded progress/errors/retry information, commit the safe current view, then abort captured old work.
 Duplicate/outer notifications and old abort cleanup cannot repeat that boundary against newer work
@@ -140,13 +140,19 @@ one-first-page restart on success. The six original two-order regressions and ta
 cleanup tests are in `recovery-failure.test.ts`; hook coverage also checks Strict Mode and sanitized
 facades. See [the checkpoint record](../../../docs/p5-06-5c-f1.md).
 
-**Separate confirmed limitation:** renewable local expiry still relies on the snapshot notification.
-An artificial earlier subscriber can hide `expired` behind nested `refreshing`, letting retained
-rows/cursor resume after success. The failure epoch intentionally does not change for local expiry.
-The separate two-order diagnostic and its failed safety assertions are preserved outside the repo
-and recorded in the checkpoint; changing that boundary needs separate authorization. Thus the
-expiry-clearing policy above is not a universal reentrant-safety claim. No shipped synchronous UI
-trigger, backend bypass, cross-account disclosure or live impact has been established.
+**A-09 correction:** the original two-order diagnostic showed an earlier subscriber could hide
+renewable `expired` behind nested `refreshing`, restoring old rows/cursor after recovery. The runtime
+now establishes the shared durable boundary once per current credential identity before any expiry
+observer. Timer, point-of-use and actual-expiry detection before new renewal all converge on it.
+Repeated reads of that expired identity do not rotate it or retire recovery started afterward.
+An already valid refresh flight crossing old-token expiry and ordinary near-expiry renewal are not
+new invalidation events. Accepted rows may resume only across these benign refreshes, not a processed
+failure/expiry boundary. A listing operation that itself discovers actual expiry retires; its already
+requested runtime renewal may continue, but old pagination cannot be adopted by a new operation.
+Permanent `renewable-expiry.test.ts` and hook coverage verify these distinctions, first-page restart,
+new-operation ownership and reentrant abort cleanup. Original evidence and historical F1 records
+are preserved; see [F2 evidence](../../../docs/p5-06-5c-f2.md). No shipped synchronous UI trigger,
+backend bypass, cross-account disclosure or live impact has been established.
 
 Explicit `retryRenewal` calls only the existing sanitized runtime `retryRefresh` action. Duplicate
 recovery actions are blocked. Success starts page one only after rechecking current lifecycle and
