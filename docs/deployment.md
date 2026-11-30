@@ -4,7 +4,7 @@ StructLab is a Next.js App Router application with a public playground, registra
 
 ## Target
 
-Vercel is the reference host. The repository contains no `vercel.json`. The defaults below describe the frontend build; production integration environment setup and acceptance remain P5-09 work. P5-06 protected listing retains qualified local manual acceptance; P5-07 minimatch/hydration hardening has completed local acceptance, **not** production or deployment approval. The [P5-07 acceptance record](p5-07-acceptance.md) tracks the current handoff and gates; the [P5-06 record](p5-06-acceptance.md) preserves qualified listing acceptance and the [P5-05 record](p5-05-acceptance.md) preserves the earlier authentication checkpoint.
+Vercel is the reference host. The repository contains no `vercel.json`. The defaults below describe the frontend build; production integration environment setup and acceptance remain P5-09 work. P5-06 protected listing retains qualified manual acceptance; P5-07 minimatch/hydration hardening has completed local acceptance, **not** production or deployment approval; P5-08 end-to-end verification is **complete with qualified acceptance**. The [P5-08 acceptance record](p5-08-acceptance.md) tracks the current P5-09 handoff and gates; the [P5-06 record](p5-06-acceptance.md) preserves qualified listing acceptance, the [P5-05 record](p5-05-acceptance.md) preserves the earlier authentication checkpoint, and the [P5-07 record](p5-07-acceptance.md) preserves the hardening closeout.
 
 | Setting         | Value                               |
 | --------------- | ----------------------------------- |
@@ -40,7 +40,7 @@ The public playground requires no AWS integration configuration. Registration re
 
 Production configuration in **Project → Settings → Environment Variables** for the relevant environments (Production, Preview, Development) remains P5-09 work, together with actual Vercel Node 24 runtime verification, production HTTPS origin/CORS approval, gateway error CORS, deployed Cognito device-tracking verification and final release acceptance. No Vercel or AWS settings are changed by this documentation checkpoint.
 
-Before any production release, P5-08 must complete the remaining verification: CR-1 and A-05 are accepted only for their documented offline and guarded-synthetic scopes; actual Chromium BFCache is accepted for six local synthetic scenarios and does not cover Firefox, WebKit, deployed browsers or real devices; localhost CORS is verified within its qualified scope, but true gateway 5xx/429 CORS, deployed-origin CORS and deployed `Retry-After` exposure remain NOT VERIFIED and require a backend/API Gateway exposure-configuration review plus P5-09 deployed-origin approval; live `NEW_PASSWORD_REQUIRED` has qualified manual acceptance of the operator-executed scope only, with the exact operation sequence and several interaction details still unverified. P5-08.7 final regression passed the unit, static, build, production-smoke and W-01 checks; its initial development E2E was 94/95, then P5-08.7.1 established the cross-document root cause, applied the smallest test synchronization correction, and the full suite passed 95/95. The local P5-08 implementation and regression work is complete; overall P5-08 closeout remains pending PR merge plus actual Node 24 GitHub Actions execution and Vercel Ignored Build Step evidence. Operator-reported P5-06 live listing and renewal do not close those gates or prove multiple-page live pagination. Updated Node 24 GitHub Actions execution, the Vercel Ignored Build Step and SDK migration ownership remain open; see the [P5-08 acceptance record](p5-08-acceptance.md) and [P5-06 acceptance](p5-06-acceptance.md).
+Before any production release, the P5-09 deployed gates must close: CR-1 and A-05 are accepted only for their documented offline and guarded-synthetic scopes; actual Chromium BFCache is accepted for six local synthetic scenarios and does not cover Firefox, WebKit, deployed browsers or real devices; localhost CORS is verified within its qualified scope, but true gateway 5xx/429 CORS, deployed-origin CORS, and deployed `Retry-After` emission and browser exposure remain NOT VERIFIED and require a backend/API Gateway exposure-configuration review plus P5-09 deployed-origin approval; live `NEW_PASSWORD_REQUIRED` has qualified manual acceptance of the operator-executed scope only, with the exact operation sequence and several interaction details still unverified. P5-08.7 final regression passed the unit, static, build, production-smoke and W-01 checks; its initial development E2E was 94/95, then P5-08.7.1 established the cross-document root cause, applied the smallest test synchronization correction, and the full suite passed 95/95. P5-08 is **complete with qualified acceptance**: PR #4 merged, and the operator evidence shows an actual Node 24 GitHub Actions run (24.22.3, Quality gate PASS) and Vercel Ignored Build Step cancellation of the production builds for PR #3 and PR #4. The deployed Vercel Node 24 runtime is still NOT VERIFIED. Operator-reported P5-06 live listing and renewal do not close those gates or prove multiple-page live pagination. SDK migration ownership remains open; see the [P5-08 acceptance record](p5-08-acceptance.md) and [P5-06 acceptance](p5-06-acceptance.md).
 
 ## Continuous integration and deployment
 
@@ -59,7 +59,7 @@ Preview deployments run against the same code as the branch, so they are the fas
 
 ## Production deployment
 
-Merging to `main` triggers a production deployment. After it finishes:
+Merging to `main` normally triggers a production deployment. **As of 2026-11-30 the Vercel Ignored Build Step is configured to skip production builds**, so merges to `main` produce canceled/skipped production deployments rather than a deployed site; this was observed for PR #3 (`59a8d38`) and PR #4 (`f3c4ea8`). A production deployment therefore requires a separately approved configuration change before the checks below can run; temporarily changing the Ignored Build Step is only one possible controlled-deployment mechanism, and the exact mechanism remains pending review and separate operator approval. After a real production deployment finishes:
 
 1. Open `/` and confirm the canvas renders all five tabs.
 2. Run one operation per structure as a smoke test.
@@ -75,17 +75,24 @@ pnpm start
 
 ## Vercel Ignored Build Step verification (manual, do not change the setting)
 
-The operator reports the project is configured to **only build pre-production**. That configuration alone does
-not prove a production build was actually skipped. After the next merge to `main` (including PR #3):
+The project is configured to **only build pre-production**. Configuration alone does not prove a production
+build was actually skipped, so the operator verified the actual behavior after PR #3 and PR #4:
 
-1. Open **Vercel → Project → Deployments** and locate the deployment for the merge commit.
+1. Vercel → Project → **Deployments** → locate the deployment for the merge commit.
 2. Confirm the production deployment is marked **Canceled/Skipped** by the Ignored Build Step, and that no
    production build ran for that commit.
 3. Confirm the corresponding pull-request **Preview** deployment still built normally.
 4. Record the commit SHA, deployment identifier and reason shown by Vercel in the external operator record.
 5. Do **not** modify the Ignored Build Step setting as part of this verification.
 
-This remains a mandatory P5-08 closeout gate until the skipped production build is actually observed.
+**Observed 2026-11-30 (operator evidence):** preview deployments succeeded; the production deployments for PR #3
+(`59a8d38`, ID `DrKTnM6kF`) and PR #4 (`f3c4ea8`, ID `D1GE6aovp`) were both **Canceled**, with the reason "The
+deployment was canceled because the Ignored Build Step command is configured to skip this build." The Node.js
+Version Override displayed 24.x instead of 26.x. This satisfies the P5-08.8 Ignored Build Step closeout gate. It
+does **not** verify a deployed Vercel Node 24 runtime: the PR #3 and PR #4 production builds were canceled, so a
+successful deployment of the current baseline is not verified, although an earlier successful production
+deployment may exist. Deployed-runtime evidence remains a P5-09 gate. Re-run these steps if the setting or the
+deployment behavior changes.
 
 ## Rollback
 
