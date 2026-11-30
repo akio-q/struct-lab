@@ -382,6 +382,33 @@ describe("listing UI errors, suppression, recovery and logout", () => {
     expect(screen.getByRole("heading", { name: "Access Denied" })).toHaveFocus()
     expect(screen.queryByRole("table")).not.toBeInTheDocument()
   })
+  it("recovers focus from the enclosing main when protected content disappears", () => {
+    ready()
+    render(
+      <main tabIndex={-1}>
+        <StudentListing />
+      </main>,
+    )
+    screen.getByRole("main").focus()
+    update({ status: "loading-more", rows: [ROW], hasMore: true })
+    expect(screen.getByRole("main")).toHaveFocus()
+    update({ status: "forbidden", rows: [], hasMore: false })
+    expect(screen.getByRole("heading", { name: "Access Denied" })).toHaveFocus()
+    expect(screen.queryByRole("table")).not.toBeInTheDocument()
+  })
+  it("does not steal focus from an unrelated control when protected content disappears", () => {
+    ready()
+    render(
+      <main>
+        <button type="button">Outside listing</button>
+        <StudentListing />
+      </main>,
+    )
+    screen.getByRole("button", { name: "Outside listing" }).focus()
+    update({ status: "forbidden", rows: [], hasMore: false })
+    expect(screen.getByRole("button", { name: "Outside listing" })).toHaveFocus()
+    expect(screen.queryByRole("table")).not.toBeInTheDocument()
+  })
 })
 
 describe("listing UI retry phases", () => {

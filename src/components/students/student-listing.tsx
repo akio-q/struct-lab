@@ -178,12 +178,16 @@ function ActiveListing() {
 
   // Focus metadata only; never retain a previous snapshot or any protected row/DOM subtree.
   useEffect(() => {
-    if (
-      previousStatus.current !== null &&
-      previousStatus.current !== snapshot.status &&
-      (document.activeElement === document.body ||
-        (!present && panel.current?.contains(document.activeElement)))
-    )
+    const active = document.activeElement
+    // Focus is considered lost when it sits on the document body, on the panel
+    // itself, or on an ancestor that encloses the panel (for example the
+    // surrounding <main> after a click). Unrelated controls are left alone.
+    const focusLost =
+      active === document.body ||
+      (!present &&
+        active !== null &&
+        (panel.current?.contains(active) === true || active.contains(panel.current)))
+    if (previousStatus.current !== null && previousStatus.current !== snapshot.status && focusLost)
       heading.current?.focus()
     previousStatus.current = snapshot.status
   }, [snapshot.status, present])
