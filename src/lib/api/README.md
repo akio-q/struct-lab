@@ -157,8 +157,9 @@ comparison remains scenario-limited. Operator-observed live renewal and listing 
 have the [acceptance record's](../../../docs/p5-06-acceptance.md) qualifications;
 multiple-page live pagination and independent offline failure capture remain unverified.
 The [P5-08 record](../../../docs/p5-08-acceptance.md) scopes CR-1 to deterministic offline
-verification and A-05 to offline and guarded synthetic-browser verification. BFCache, live
-challenge, browser/CORS and deployed release gates remain separate. AWS remains Free Plan.
+verification and A-05 to offline and guarded synthetic-browser verification. Actual BFCache is
+accepted only for six Chromium local synthetic scenarios; live challenge, remaining browser/CORS
+and deployed release gates remain separate. AWS remains Free Plan.
 Production release is not authorized.
 
 Memory-only capability checks do not prevent active XSS or guarantee physical zeroization.

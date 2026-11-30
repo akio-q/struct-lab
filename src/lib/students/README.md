@@ -217,13 +217,16 @@ Controller/hook tests distinguish mocked adapter edge outcomes from real-runtime
 authenticated-adapter + low-level-client synthetic transport scenarios. They cover controlled
 publication gaps, reentrant expiration, cursor forwarding, logout/renewal/replay races, Strict Mode,
 SSR/hydration, listener cleanup and fail-closed persistent-storage/network guards. They are not live
-authorization, Cognito renewal, actual BFCache or deployed CORS evidence.
+authorization, Cognito renewal, deployed CORS or non-Chromium BFCache evidence.
 
 P5-06 implementation is complete with qualified operator-reported local manual acceptance
 of teacher listing and renewal. Multiple-page live pagination and independent capture of the
 offline failure request remain unverified. The [P5-08 checkpoint](../../../docs/p5-08-acceptance.md)
 records CR-1 deterministic offline acceptance and A-05 offline and guarded synthetic-browser
-acceptance, including the limits of renewal-phase browser coverage. P5-08 is still in progress.
+acceptance, including the limits of renewal-phase browser coverage, plus targeted Firefox/WebKit
+development and isolated-production smoke. Actual BFCache is accepted only for six Chromium local
+synthetic scenarios; the W-03 re-login input finding remains open. P5-08 is still in progress, with
+P5-08.5 localhost/gateway-error CORS next.
 See the [P5-06 acceptance record](../../../docs/p5-06-acceptance.md) for the
 independent-review limitations. AWS remains Free Plan.
 Production release is not authorized. Memory-only clearing does not prevent active XSS, guarantee

@@ -400,3 +400,15 @@ The backend contract (`docs/frontend-integration.md` at `ede047e8d2a2f188e5057e6
 **Consequences**
 
 The transport normalizes browser-readable hints and the [adapter](../src/lib/api/README.md) forwards only current failure metadata. The [route controller](../src/lib/students/README.md) owns admission and exposes only safe retry phases to the UI. [P5-08 acceptance](p5-08-acceptance.md) records the verified scope and open release gates. This decision does not change ADR-009's authentication model or retroactively alter the dated deferrals above.
+
+## P5-08.4b acceptance clarification — 2026-11-30
+
+**Status:** P5-08.4b complete with **QUALIFIED** acceptance; P5-08 remains **IN PROGRESS**. The authoritative record is the [P5-08 acceptance record](p5-08-acceptance.md). This dated clarification does not rewrite ADR-009, ADR-010, ADR-011 or the earlier P5-05/P5-06/P5-07 clarifications.
+
+The operator approved a reduced, risk-based cross-browser matrix: Chromium retains the full guarded development suite and the actual-BFCache diagnostic, while Firefox 157.0 and WebKit 27.2 receive targeted development and isolated-production smoke coverage of the highest-risk authentication, registration, neutral-rendering and protected-listing journeys. Full browser parity is not claimed.
+
+Two defects were corrected in the working tree: W-01 gates registration fields and submission on a `useSyncExternalStore` hydration flag with a deterministic `false` server snapshot, without changing validation, trimming, payload or single-shot submission contracts; W-02 extends focus recovery to an ancestor that encloses the listing panel while leaving unrelated controls untouched. W-03 — sensitive-form input clearing during client navigation to login after a 403 sign-out — remains **OPEN** and fully deferred for this milestone after four additional development reproductions. Its full journey passed twice in WebKit and once in Firefox against isolated production builds, which does not establish that the race is fixed, that Strict Mode is the exclusive cause, that production is immune, or that the development test passed.
+
+Actual Chromium BFCache now has accepted evidence for six executed local synthetic scenarios, with an independent review GO. Earlier "actual BFCache NOT VERIFIED" statements describe the pre-P5-08.4b checkpoints and are superseded only for that Chromium-local-synthetic scope; the original JSON is unavailable on this workstation, and Firefox, WebKit, deployed browsers and real devices remain unverified. P5-08.5 (localhost/gateway-error CORS) is next.
+
+CR-1 and A-05 are accepted only within the scopes described above and in the P5-08 record; they are not waived. Live `NEW_PASSWORD_REQUIRED`, deployed Retry-After exposure, CORS, Node 24 CI and the Vercel Ignored Build Step remain open. AWS remains on the Free Plan, and **production release is NOT AUTHORIZED**.
