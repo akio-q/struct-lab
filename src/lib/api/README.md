@@ -8,7 +8,7 @@ construction are side-effect-free; execution without a browser fails without cre
 loading the SDK or making a request.
 
 The contract remains pinned to backend `ede047e8d2a2f188e5057e62ac0620dfb29c34b9`,
-`docs/frontend-integration.md`. The generic client is unchanged: one request, no retries. Public
+`docs/frontend-integration.md`. The generic client sends one request per invocation, with no retries. Public
 health and registration remain independent of authentication. The backend alone authorizes the
 list; `teacherHint` is never consulted.
 
@@ -26,13 +26,28 @@ list; `teacherHint` is never consulted.
 - `cancelled` / `obsolete` mean discard. `auth-recovery-required` requires explicit authentication
   recovery; it never automatically retries. `auth-required` requires fresh sign-in (including
   expired/terminal sessions). `forbidden` is the backend-derived authorization outcome.
-- `failure` contains only `{ error: { kind, status } }`. No raw errors, gateway messages/bodies,
-  causes, headers, credentials, SDK objects, identities or generation/revision details are returned.
-  The listing UI selects fixed safe copy from these fields.
+- `failure` contains a sanitized `error: { kind, status }`. A current transient HTTP failure may
+  also carry `retryAfterMs` **beside** `error`, for the controller only. Neither raw headers nor
+  gateway messages/bodies, credentials, causes or runtime identities are returned.
 - `createAuthenticatedStudentsAdapter` is an internal dependency-injection seam for deterministic
   tests, not a UI capability or a new runtime owner.
 
 ## Acquisition, lifetime and replay
+
+Only an observable HTTP 429 or 500–599 on the protected `GET /admin/students` error path
+is eligible for `Retry-After` metadata. The client reads the browser-visible header at response
+receipt, before consuming the error body. Unsigned decimal seconds become milliseconds; a valid
+HTTP-date (including the two obsolete wire formats) becomes a delay relative to the browser's
+wall clock at receipt. This assumes an accurate client clock for absolute dates; past dates and
+zero seconds give a valid zero. The controller subsequently measures waits by monotonic elapsed time.
+
+The optional field is absent for a missing, malformed or unreadable header, a safe nonnegative
+integer for a representable delay, or `"beyond-range"` for a valid delay too large to represent
+safely. A missing hint is not a zero instruction, and overflow is not truncated. Header or
+error-body read failure does not replace a known HTTP status. The adapter suppresses metadata
+from obsolete failures, including a superseded credential revision. React receives no wire value
+or delay. Deployed header emission and cross-origin browser exposure are **not verified**.
+Public health has no such policy; registration `POST /students` remains single-shot per submission.
 
 Each invocation owns a private operation identity. Runtime invalidation, sanitized-state and caller
 abort listeners are registered **before** acquisition. Retirement settles the caller immediately,
@@ -54,7 +69,7 @@ only the replay's still-current identity as expired. Current 403 conditionally i
 forbidden without refresh. Expected self-invalidation preserves its required sanitized outcome;
 unrelated retirement still wins. Obsolete 403/second-401 results cannot invalidate newer credentials.
 
-The budget is **one initial GET plus at most one 401-driven replay**, not a bound on the SDK's
+Per adapter invocation the budget is **one initial GET plus at most one 401-driven replay**, not a bound on the SDK's
 separately accepted internal transport retries. No other HTTP, transport, validation, configuration
 or response-shape failure triggers response-driven refresh or replay.
 
@@ -84,12 +99,10 @@ new post-boundary operation may join that flight or acquire from renewable expir
 is detected synchronously during a capability read before dispatch, no automatic renewal starts.
 Controller data stays cleared; subsequent eligible listing uses a new first-page operation.
 
-**CR-1 qualification (unresolved, P5-08 release gate):** after observed expiry,
-a backward wall-clock adjustment can make the same internal credential appear
-usable again. The shipped controller does not initiate a listing from its
-expired/recovery-required gate; the backend's JWT expiry remains authoritative.
-This is not a claim that all internal callers are safe after clock rollback.
-See the [P5-06 acceptance record](../../../docs/p5-06-acceptance.md).
+**CR-1:** identity currentness alone does not establish usability. Once the runtime observes
+expiry, rolling the wall clock back cannot revive that lease. The backend's JWT expiry remains
+authoritative. See the [P5-08 offline acceptance](../../../docs/p5-08-acceptance.md) and the
+[original P5-06 finding](../../../docs/p5-06-acceptance.md).
 
 Each GET has its own bounded deadline covering fetch, error/success body consumption and result
 delivery. Both wall and monotonic elapsed time are checked on completion; delayed timer delivery
@@ -143,10 +156,10 @@ Admin-route integration and audit hardening are implemented; A-07's browser redi
 comparison remains scenario-limited. Operator-observed live renewal and listing in P5-06
 have the [acceptance record's](../../../docs/p5-06-acceptance.md) qualifications;
 multiple-page live pagination and independent offline failure capture remain unverified.
-CR-1 and A-05 remain P5-08 production gates, as do actual BFCache and live
-`NEW_PASSWORD_REQUIRED`. Minimatch and the array reduced-motion warning remain P5-07;
-gateway CORS remains P5-08/P5-09; Vercel Node 24 and deployed device tracking remain
-P5-09. AWS remains Free Plan. Production release is not authorized.
+The [P5-08 record](../../../docs/p5-08-acceptance.md) scopes CR-1 to deterministic offline
+verification and A-05 to offline and guarded synthetic-browser verification. BFCache, live
+challenge, browser/CORS and deployed release gates remain separate. AWS remains Free Plan.
+Production release is not authorized.
 
 Memory-only capability checks do not prevent active XSS or guarantee physical zeroization.
 Transport abort and authentication retirement cannot cancel every SDK/network operation or revoke

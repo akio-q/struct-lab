@@ -381,3 +381,22 @@ The temporary minimatch advisory acceptance in ADR-009 ended with a lockfile-onl
 The existing array `AnimatePresence initial={false}` boundary now encompasses slots and items, preventing the documented first-render reduced-motion slot mismatch. The decorative initial normal-motion slot entrance was intentionally removed. Subsequent motion remains, and the LOW coupled slot-removal timing behavior is accepted as nonblocking after operator visual inspection, not removed. The regression's cold-navigation and diagnostic-timing limits remain. This is a narrow implementation/acceptance disposition, not a new architecture requirement.
 
 P5-08 — End-to-end verification — is next for Andrii under the unchanged roadmap. CR-1 and A-05 remain mandatory P5-08 gates without waiver; actual BFCache and live password challenge are unverified, with separate account-change approval required for the latter. P5-06 remains qualified, live multi-page pagination unverified, and all browser/CORS, CI, deployment, device-tracking and SDK-migration obligations remain. AWS stays on the Free Plan. **Production release is NOT AUTHORIZED.**
+
+## ADR-011: Bounded manual retry for protected student listing
+
+**Status:** Accepted — recorded 2026-11-30, P5-08.3i
+
+**Context**
+
+The backend contract (`docs/frontend-integration.md` at `ede047e8d2a2f188e5057e62ac0620dfb29c34b9`, §§4–8) calls for bounded GET retries with exponential backoff and jitter when retrying transient failures, and waiting for `Retry-After` when supplied. Registration has no idempotency key. The contract does not set the frontend attempt count, numerical schedule or route-state lifetime. A gateway error or its header may not be observable in a browser.
+
+**Decision**
+
+- **Frontend parameters:** Only the protected listing GET uses this policy. One initial logical request has three manual retries shared across 429, 500–599, network and timeout. Use 1000/2000/4000 ms bases plus integer jitter from 0–25%; cap the local delay at 8000 ms, never the server delay. Measure the larger wait monotonically. Timers publish eligibility, not requests. The generic transport and each registration submission stay single-shot; ADR-009's independent first-401 replay is unchanged.
+- **Operator-approved recovery:** Charge on admission. After a third failed retry, require explicit cursorless Refresh following a final wait of at least 8000 ms from settlement and any longer applicable server floor. An earlier ordinary nonretryable failure permits ordinary Refresh, not Retry. Guarded page publication ends its sequence.
+- **Rejected publication:** Discard protected data without refunding a charge. After slot one or two, keep the count, replace the old page with a cursorless target, apply the next-slot backoff and allow only an explicit charged Retry. After slot three, apply the final wait and explicit Refresh rule.
+- **Wait lifetime:** Benign revision changes preserve the budget. Genuine same-owner renewable expiry/recovery failure discards the sequence but retains any anonymous remaining server floor. If renewal finishes while blocked, eligibility alone cannot load students. Beyond-range waits remain closed for that owner. Hard retirement clears the restriction; there is no persistent or shared retry state.
+
+**Consequences**
+
+The transport normalizes browser-readable hints and the [adapter](../src/lib/api/README.md) forwards only current failure metadata. The [route controller](../src/lib/students/README.md) owns admission and exposes only safe retry phases to the UI. [P5-08 acceptance](p5-08-acceptance.md) records the verified scope and open release gates. This decision does not change ADR-009's authentication model or retroactively alter the dated deferrals above.

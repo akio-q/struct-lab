@@ -20,7 +20,7 @@ authentication flow, dependency or persistence.
   asynchronous work, observes sanitized authentication state and returns an activation-specific
   cleanup. It has one route owner. Calling it again while active is a no-op and returns no ownership.
   An old cleanup cannot retire a later activation.
-- Activation schedules **one** guarded microtask to call `loadInitial()`. It loads only if the same
+- Activation schedules **one** guarded microtask for initial-load admission. It loads only if the same
   activation/epoch remains current and authentication is usable. This coalesces React Strict Mode's
   synchronous setup-cleanup-setup; it is not an authentication-snapshot-driven request effect.
 - If activation starts unauthenticated or already refreshing, no GET is automatically started on
@@ -47,6 +47,11 @@ Every immutable snapshot contains:
 - `rows: readonly StudentListingRow[]` — each frozen row contains exactly `studentId`, `fullName`,
   `group`, `createdAt`, plus a controller-owned `rowKey` for React rendering.
 - `hasMore: boolean` — pagination availability, not an opaque cursor.
+- When present, `retryPhase` tells the UI which action to offer. `waiting` and `exhausted-wait`
+  allow no listing action; `retry-ready` offers Retry and `restart-ready` offers Refresh.
+  `extended-wait` gives administrator guidance. After renewal, `renewed-but-waiting` blocks
+  loading and `explicit-initial-load-ready` offers Load Students. React renders fixed, polite,
+  duration-neutral status text; it receives no attempt count, cursor, token, deadline or raw hint.
 - Only `error` status additionally contains a frozen `error: { kind, status }` and `retryable` flag.
   Kind is the adapter's sanitized API/browser-error kind; status is HTTP status or null. No raw
   messages, gateway bodies, causes, response headers or authentication errors are exposed.
@@ -55,21 +60,21 @@ Loaded count is `snapshot.rows.length`. Busy is derived from `loading-initial`, 
 `refreshing` or `recovering`; no duplicate count/busy state is maintained. Snapshots/arrays/records
 are not mutated, and references remain stable until their actual view contents change.
 
-| State                    | Rows/pagination presentation                                        | Applicable UI actions                                               |
-| ------------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `idle`                   | Neutral, no rows/cursor                                             | `loadInitial` after usable browser activation                       |
-| `unauthenticated`        | Cleared                                                             | Existing sign-in navigation (P5-06.4); no listing action            |
-| `loading-initial`        | No accepted rows                                                    | `cancel`, `restart` if authentication remains usable                |
-| `ready`                  | Accepted rows; `hasMore` reflects last cursor                       | `loadMore` if available; `restart`                                  |
-| `loading-more`           | Preserve accepted rows and cursor while authentication is usable    | `cancel`, `restart`                                                 |
-| `empty-more`             | Zero rows, non-null cursor; **not final empty**                     | `loadMore`, `restart`                                               |
-| `empty`                  | Zero rows, terminal null cursor                                     | `restart`                                                           |
-| `error`                  | Preserve accepted incremental rows/cursor; initial errors have none | `retry` only when retryable; explicit `restart`                     |
-| `refreshing`             | Public rows/count and pagination suppressed                         | No new listing/renewal action; `cancel` may retire own pending work |
-| `auth-recovery-required` | Cleared; local expiry or recoverable renewal failure                | `retryRenewal`                                                      |
-| `recovering`             | Cleared, explicit renewal pending                                   | `cancel` (does not cancel shared SDK work)                          |
-| `auth-required`          | Cleared; fresh sign-in required                                     | Existing sign-in navigation; no renewal action                      |
-| `forbidden`              | Cleared; backend-derived denial                                     | No refresh or listing action                                        |
+| State                    | Rows/pagination presentation                                      | Applicable UI actions                                               |
+| ------------------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `idle`                   | Neutral, no rows/cursor                                           | `loadInitial` when authenticated and the phase permits it           |
+| `unauthenticated`        | Cleared                                                           | Existing sign-in navigation (P5-06.4); no listing action            |
+| `loading-initial`        | No accepted rows                                                  | `cancel`                                                            |
+| `ready`                  | Accepted rows; `hasMore` reflects last cursor                     | `loadMore` if available; `restart`                                  |
+| `loading-more`           | Preserve accepted rows and cursor while authentication is usable  | `cancel`                                                            |
+| `empty-more`             | Zero rows, non-null cursor; **not final empty**                   | `loadMore`, `restart`                                               |
+| `empty`                  | Zero rows, terminal null cursor                                   | `restart`                                                           |
+| `error`                  | Accepted rows survive ordinary incremental failure, not rejection | `retry` when retry-ready; `restart` if no phase or restart-ready    |
+| `refreshing`             | Public rows/count and pagination suppressed                       | No new listing/renewal action; `cancel` may retire own pending work |
+| `auth-recovery-required` | Cleared; local expiry or recoverable renewal failure              | `retryRenewal`                                                      |
+| `recovering`             | Cleared, explicit renewal pending                                 | `cancel` (does not cancel shared SDK work)                          |
+| `auth-required`          | Cleared; fresh sign-in required                                   | Existing sign-in navigation; no renewal action                      |
+| `forbidden`              | Cleared; backend-derived denial                                   | No refresh or listing action                                        |
 
 Complete stable actions are `loadInitial`, `loadMore`, `retry`, `restart`, `retryRenewal`, `cancel`.
 Invalid/duplicate actions are no-ops. `loadInitial` is valid only before an accepted initial page,
@@ -87,17 +92,32 @@ existing rows. No automatic fetch-all, cursor decoding/normalization, sorting or
 Repeated student IDs and names remain separate returned rows. Monotonic route-local `rowKey`s are
 stable across incremental updates and contain no cursor, session, epoch or page identity.
 
-At most one logical operation is active per controller. Initial/Load more/retry/recovery actions
-reserve it synchronously before notifying subscribers, preventing duplicate same-tick dispatch.
-Failed incremental requests leave the accepted cursor unchanged. Eligible explicit retry uses the
-exact failed first/incremental page parameters. Network, timeout, 429 and 5xx failures permit it;
-configuration, validation, malformed-success and other HTTP failures do not. No automatic retries,
-backoff, periodic requests or response-driven refresh exist in this controller. The adapter alone
-owns its previously approved at-most-one first-401 replay; 403 never triggers renewal.
+**Manual retry only.** One initial logical page request and at most three admitted retries share
+one budget across HTTP 429, HTTP 500–599, network failure and timeout. Normal incremental Retry
+reuses the exact failed cursor and limit. The adapter's independent first-observable-401 replay
+is part of the same logical request; 403 does not trigger renewal.
 
-**Retry-After limitation:** the adapter exposes no response headers. This controller cannot read or
-honor an unavailable `Retry-After` value and invents none. Any transport-contract expansion requires
-separate approval. Retry here is an explicit user action, not a claimed header-aware retry policy.
+| After settlement                                  | Earliest permitted recovery within this sequence                                                      |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Transient failure before exhaustion               | Explicit Retry after 1000, 2000 or 4000 ms base plus jitter                                           |
+| Ordinary nonretryable failure before exhaustion   | No Retry; ordinary error guidance and explicit first-page Refresh                                     |
+| Publication rejected on retry one or two          | Explicit **cursorless Retry** after the next-slot backoff; it consumes the next remaining slot        |
+| Third charged retry fails or its page is rejected | No fourth Retry; explicit cursorless first-page Refresh after the final wait creates a fresh sequence |
+
+Jitter adds an integer number of milliseconds from zero through 25% of the base, sampled once
+for a scheduled finite retry. Local backoff is capped at 8000 ms; the final wait starts at
+settlement with a fixed 8000 ms minimum. The effective wait is the **larger** of local backoff
+and the applicable server delay; the local cap never shortens a longer server instruction.
+An absent hint leaves local backoff in force. A valid beyond-range instruction fails closed
+within its owner: no listing action and no eligibility timer.
+
+Retry, Refresh, initial load, pagination, activation and renewal continuation all go through
+controller admission. It rechecks monotonic elapsed time even if timer delivery is late. Native
+timer chunks are at most 2,147,483,647 ms; a current callback only rearms or publishes eligibility,
+never dispatches a GET or renews authentication. There is no automatic restart. Admission
+reserves the operation and charges a retry before notifying subscribers; reentrant clicks cannot
+double-dispatch. Cancelling a pending retry does not refund its slot. Between requests Cancel is
+a no-op and leaves the eligibility wake-up intact.
 
 ## Guarded publication and synchronous retirement
 
@@ -108,9 +128,12 @@ can synchronously publish expiration or retire authentication. Accepted rows/cur
 committed directly to the store in the same synchronous stack: **no await, deferred callback or
 queued React setter** intervenes. Tickets are never kept in state, action results or the hook.
 
-A null/forged/unusable ticket clears the listing and settles loading without another GET. An
-unexpected validator exception also fails closed. Stale responses/errors from old operations,
-activations or authentication lifecycles cannot publish or overwrite newer work.
+A null/forged/unusable ticket or validator exception clears rows and pagination without
+publishing rejected data. On a charged retry, only the count, cursorless first-page target and
+applicable wait survive; no rejected page, obsolete cursor or credential identity is retained.
+Rejection on slot one or two uses the 2000 or 4000 ms base respectively; rejection on slot three
+uses the final wait. A guarded successful page commit ends the sequence. Stale completions
+cannot settle a newer operation.
 
 Runtime invalidation advances the epoch, retires operation identity, clears rows/cursor/progress,
 errors and retry information, and commits/notifies a safe cleared snapshot **before** aborting old
@@ -120,6 +143,10 @@ including after the adapter has cleaned up a completed GET.
 
 Sanitized auth-state subscriptions additionally handle local access expiry and recoverable refresh
 failure, which need not retire a runtime generation. Both conservatively clear all listing data.
+These genuine same-owner boundaries preserve only an anonymous remaining **server-required**
+wait, not the local delay, budget or old page. Benign credential revision changes do not reset
+the retry budget. Hard retirement (including logout, account replacement or route cleanup)
+clears ownership and retry state; nothing persists or crosses accounts, tabs or documents.
 During an active refresh, accepted pages/cursor may remain **private**, but the public snapshot is
 `refreshing` with empty rows and `hasMore: false`. On successful same-lifecycle refresh they can
 resume presentation and an existing adapter replay may finish; no new automatic GET is initiated.
@@ -130,13 +157,15 @@ epoch, operation identity and the runtime's generation/revision. The controller 
 entire active route lifetime and checks it **before** snapshot-reference equality. Nested recovery
 can obscure failure or renewable expiry snapshots, but cannot obscure this boundary. A newly observed marker is recorded
 as processed before clearing: retire the operation, advance lifecycle epoch, discard rows/cursor,
-loaded progress/errors/retry information, commit the safe current view, then abort captured old work.
+loaded progress/errors and page-specific retry information, commit the safe current view, then abort captured old work.
 Duplicate/outer notifications and old abort cleanup cannot repeat that boundary against newer work
 or a replacement activation. An unchanged visible view need not emit another state notification.
 
 Successful external recovery leaves the controller idle with no automatic GET; the next eligible
 explicit listing starts at page one. Controller-owned explicit recovery retains its existing
-one-first-page restart on success. The six original two-order regressions and targeted reentrant
+first-page continuation on success only when admission permits it. If the server floor blocks
+that continuation, reaching eligibility only enables Load Students; the user must invoke it.
+The six original two-order regressions and targeted reentrant
 cleanup tests are in `recovery-failure.test.ts`; hook coverage also checks Strict Mode and sanitized
 facades. See [the checkpoint record](../../../docs/p5-06-5c-f1.md).
 
@@ -155,8 +184,8 @@ are preserved; see [F2 evidence](../../../docs/p5-06-5c-f2.md). No shipped synch
 backend bypass, cross-account disclosure or live impact has been established.
 
 Explicit `retryRenewal` calls only the existing sanitized runtime `retryRefresh` action. Duplicate
-recovery actions are blocked. Success starts page one only after rechecking current lifecycle and
-operation; failure requires another explicit eligible action or fresh sign-in. Logout, replacement,
+recovery actions are blocked. Success rechecks current lifecycle, operation and listing admission;
+failure requires another explicit eligible action or fresh sign-in. Logout, replacement,
 unmount or cancellation prevents a late recovery completion from starting a GET. No new auth flow,
 refresh loop, token-expiry algorithm or authentication deadline is introduced.
 
@@ -192,12 +221,9 @@ authorization, Cognito renewal, actual BFCache or deployed CORS evidence.
 
 P5-06 implementation is complete with qualified operator-reported local manual acceptance
 of teacher listing and renewal. Multiple-page live pagination and independent capture of the
-offline failure request remain unverified. CR-1 (clock-rollback credential usability) is
-unresolved and operator-deferred to P5-08 as a mandatory production release gate; the
-shipped controller's expired state still requires explicit renewal. A-05 Retry-After/backoff,
-live `NEW_PASSWORD_REQUIRED` and actual BFCache (mandatory release gate) remain P5-08;
-minimatch and array reduced-motion hydration warning → **P5-07** (next); gateway CORS →
-**P5-08/P5-09**; Vercel Node 24 and deployed device tracking → **P5-09**.
+offline failure request remain unverified. The [P5-08 checkpoint](../../../docs/p5-08-acceptance.md)
+records CR-1 deterministic offline acceptance and A-05 offline and guarded synthetic-browser
+acceptance, including the limits of renewal-phase browser coverage. P5-08 is still in progress.
 See the [P5-06 acceptance record](../../../docs/p5-06-acceptance.md) for the
 independent-review limitations. AWS remains Free Plan.
 Production release is not authorized. Memory-only clearing does not prevent active XSS, guarantee
