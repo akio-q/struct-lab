@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react"
 import Link from "next/link"
 import { cn } from "cn"
 import {
@@ -29,6 +29,13 @@ import {
   validateStudentRegistration,
   type StudentRegistrationErrors,
 } from "@/lib/students/validation"
+
+// Inputs remain inert until React has attached its handlers. Without this,
+// an input event that lands before hydration is preserved in the DOM only for
+// the first controlled update to overwrite it with the still-empty state.
+const subscribeHydration = () => () => {}
+const clientReady = () => true
+const serverReady = () => false
 
 type RegistrationNotice =
   | {
@@ -153,6 +160,7 @@ export function RegistrationForm() {
   const [acknowledged, setAcknowledged] = useState(false)
   const [configurationUnavailable, setConfigurationUnavailable] = useState(() => !isApiConfigured())
   const [resetCount, setResetCount] = useState(0)
+  const hydrated = useSyncExternalStore(subscribeHydration, clientReady, serverReady)
 
   const fullNameRef = useRef<HTMLInputElement>(null)
   const groupRef = useRef<HTMLInputElement>(null)
@@ -532,6 +540,7 @@ export function RegistrationForm() {
                   type="text"
                   autoComplete="name"
                   required
+                  disabled={!hydrated}
                   readOnly={isSubmitting}
                   value={values.fullName}
                   onChange={(event) => handleFieldChange("fullName", event.target.value)}
@@ -569,6 +578,7 @@ export function RegistrationForm() {
                   autoComplete="off"
                   spellCheck={false}
                   required
+                  disabled={!hydrated}
                   readOnly={isSubmitting}
                   value={values.group}
                   onChange={(event) => handleFieldChange("group", event.target.value)}
@@ -662,7 +672,7 @@ export function RegistrationForm() {
                 <Button
                   type="submit"
                   size="lg"
-                  disabled={!canSubmit}
+                  disabled={!canSubmit || !hydrated}
                   className="h-10 w-full px-4 sm:w-auto sm:self-start"
                 >
                   {isSubmitting ? (
