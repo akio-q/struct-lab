@@ -449,4 +449,20 @@ No source, test, dependency, lockfile, workflow, build-config, environment, AWS 
 
 This dated addendum preserves ADR-009/010/011 and historical pending observations above. P5-09.2 is **COMPLETE, configuration scope**; P5-09.3 is **COMPLETE, configuration and accepted read-only review scope**. Operator evidence now satisfies saved Production integration configuration, approved origin/domain, API Gateway CORS/exposure configuration and the actual Cognito **Don't remember** configuration gate. The accepted P5-09.3m review found no application Retry-After emission, but the contract only requires respecting a hint when present; no arbitrary header, backend change or CDK deployment is approved. Runtime emission/readability and true gateway error CORS remain mandatory NOT VERIFIED gates, without waiver.
 
-The [P5-09 INTERIM acceptance record](p5-09-acceptance.md) centralizes evidence, source references, limitations and the controlled-deployment/rollback proposal. Candidate `f3c4ea8cd0f2c629ba22a911f4bc13de6cff3098` is verified main with accepted P5-08 implementation; subsequent changes are documentation-only. One-off exact-SHA Production build options must be evaluated before considering a separately approved temporary build-skip change. Domain assignment exposes the candidate publicly; mechanism, execution, live operations and rollback require separate explicit approval. No deterministic safe observation method for true gateway 429/5xx or Retry-After was identified. P5-08 stays COMPLETE WITH QUALIFIED ACCEPTANCE; CR-1/A-05 NOT WAIVED; W-03 OPEN / DEFERRED. **Controlled deployment and final production release are NOT AUTHORIZED.** AWS Free Plan and Vercel Hobby remain unchanged.
+At this planning checkpoint, candidate `f3c4ea8cd0f2c629ba22a911f4bc13de6cff3098` was verified on `main` with accepted P5-08 implementation; subsequent changes were documentation-only. One-off exact-SHA Production build options were to be evaluated before considering a separately approved temporary build-skip change. Domain assignment exposes a candidate publicly; execution, live operations and rollback require separate explicit approval. No deterministic safe observation method for true gateway 429/5xx or Retry-After was identified. P5-08 stayed COMPLETE WITH QUALIFIED ACCEPTANCE; CR-1/A-05 NOT WAIVED; W-03 OPEN / DEFERRED. Controlled deployment was not yet authorized at this checkpoint. AWS Free Plan and Vercel Hobby remained unchanged.
+
+## P5-09.7 acceptance reconciliation — 2026-12-01
+
+The [P5-09 acceptance record](p5-09-acceptance.md) supersedes the pre-deployment status above. The operator
+reported a successful controlled Production deployment and qualified live acceptance. The observed client
+navigation, reload, local logout and Back behaviour remain within ADR-009's per-document memory-only
+model. They do not verify deployed renewal or BFCache. Node.js 24.x is shown in six deployed Functions'
+metadata; direct build-time Node version evidence remains unverified under ADR-010.
+
+ADR-011's accepted offline and guarded synthetic retry behaviour remains in scope. The observed
+Production HTTP 401 passed CORS for that response and declared `retry-after` exposure. Actual emission,
+browser readability of a present header and true gateway 429/5xx CORS remain mandatory and unverified.
+The [P5-09 release checklist](p5-09-acceptance.md#mandatory-release-checklist) records scoped evidence
+and outstanding requirements. The CDK reference/deployed CORS difference remains a follow-up, with no
+infrastructure change approved here. CR-1 and A-05 are **NOT WAIVED**. AWS Free Plan and Vercel Hobby
+are unchanged. **Final production release — NOT AUTHORIZED.**

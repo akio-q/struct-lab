@@ -219,15 +219,17 @@ publication gaps, reentrant expiration, cursor forwarding, logout/renewal/replay
 SSR/hydration, listener cleanup and fail-closed persistent-storage/network guards. They are not live
 authorization, Cognito renewal, deployed CORS or non-Chromium BFCache evidence.
 
-P5-06 implementation is complete with qualified operator-reported local manual acceptance
-of teacher listing and renewal. Multiple-page live pagination and independent capture of the
-offline failure request remain unverified. The [P5-08 checkpoint](../../../docs/p5-08-acceptance.md)
-records CR-1 deterministic offline acceptance and A-05 offline and guarded synthetic-browser
-acceptance, including the limits of renewal-phase browser coverage, plus targeted Firefox/WebKit
-development and isolated-production smoke. Actual BFCache is accepted only for six Chromium local
-synthetic scenarios; the W-03 re-login input finding remains open. P5-08 is still in progress, with
-P5-08.5 localhost/gateway-error CORS next.
-See the [P5-06 acceptance record](../../../docs/p5-06-acceptance.md) for the
-independent-review limitations. AWS remains Free Plan.
-Production release is not authorized. Memory-only clearing does not prevent active XSS, guarantee
-physical zeroization or browser-frame erasure, cancel all SDK transport, or remotely revoke JWTs.
+The [P5-06 record](../../../docs/p5-06-acceptance.md) preserves qualified operator-reported
+manual acceptance of teacher listing and renewal from a local frontend. That checkpoint did not
+verify multiple live pages or independently capture the offline failure request.
+[P5-08](../../../docs/p5-08-acceptance.md) is complete with qualified acceptance: CR-1 deterministic
+offline verification, A-05 offline and guarded synthetic-browser verification, and scoped evidence
+for localhost CORS, native Chromium BFCache on a local build, and targeted Firefox/WebKit development
+and isolated-production smoke. The combined renewal-wait-to-explicit-load browser path remains
+unexecuted. CR-1 and A-05 are not waived; W-03 remains open and deferred.
+
+The operator confirmed [P5-09 live pagination](../../../docs/p5-09-acceptance.md#live-functional-acceptance)
+manually: 20 records on page one and 1 on page two, without a live wire-level cursor assertion
+or broader authorization coverage. AWS remains on the Free Plan. Final production release is
+not authorized. Memory-only clearing does not prevent active XSS, guarantee physical zeroization
+or browser-frame erasure, cancel all SDK transport, or remotely revoke JWTs.

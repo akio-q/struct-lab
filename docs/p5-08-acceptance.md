@@ -496,6 +496,12 @@ scopes below still apply. The remaining deployed-release gates belong to P5-09 a
 | Deployed Vercel Node 24 runtime                               | **NOT VERIFIED** — Vercel override observed as 24.x, but the PR #3/#4 production builds were canceled, so a successful deployment of the current baseline is not verified (an earlier production deployment may exist). Build-time Node 24 is verified; whether a request-time Node runtime gate applies to an entirely static output must be evaluated against actual deployment artifacts in P5-09. |
 | P5-09 deployed release gates                                  | Separate: deployed Node 24 runtime, approved production HTTPS origin/CORS, device tracking, environment and final release verification.                                                                                                                                                                                                                                                               |
 
+> **2026-12-01 clarification:** “Build-time Node 24 is verified” in the historical row refers to the
+> isolated local builds (Node.js 24.18.0). The operator-reported GitHub Actions run used Node.js 24.22.3
+> and is separate CI evidence. [P5-09](p5-09-acceptance.md#evidence-provenance-and-deployed-revision)
+> records operator-confirmed Node.js 24.x metadata for six deployed Vercel Functions. Direct Vercel
+> build-time Node evidence remains **NOT VERIFIED**. No build was rerun for this clarification.
+
 P5-06 remains qualified: initial listing and renewal observations do not verify live multi-page pagination or independently captured offline failure traffic. Earlier network-guard, SDK lifecycle/migration and deployment limitations remain as recorded in the linked acceptance records and [deployment guide](deployment.md). AWS remains on the Free Plan. These scoped acceptances do not authorize production release. P5-08 is **complete with qualified acceptance**; the P5-09 deployment gates above remain open and **production release is NOT AUTHORIZED**.
 
 ## P5-08.6 — live `NEW_PASSWORD_REQUIRED` (qualified manual acceptance)

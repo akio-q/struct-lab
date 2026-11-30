@@ -1,6 +1,16 @@
 # Private authentication boundary
 
-**P5-05 — COMPLETE WITH APPROVED VERIFICATION DEFERRALS; P5-06 — IMPLEMENTATION COMPLETE WITH QUALIFIED MANUAL ACCEPTANCE.** The historical [P5-05 record](../../../docs/p5-05-acceptance.md) preserves prior authentication evidence. The authoritative [P5-06 acceptance record](../../../docs/p5-06-acceptance.md) records operator-observed live listing, expiry and manual renewal on 2026-11-29, with evidence limits. Actual BFCache and live password challenge remain NOT VERIFIED (P5-08). CR-1 clock-rollback credential usability is unresolved and operator-deferred to P5-08 as a mandatory production release gate. The [authenticated listing adapter](../api/README.md), [controller/hook](../students/README.md) and admin route are implemented. Production release is not authorized.
+The [P5-05 record](../../../docs/p5-05-acceptance.md) preserves authentication acceptance with approved
+deferrals. The [P5-06 record](../../../docs/p5-06-acceptance.md) records qualified manual acceptance
+of listing, expiry and renewal from a local frontend using the live development backend. The
+[authenticated listing adapter](../api/README.md), [controller/hook](../students/README.md) and admin
+route are implemented.
+
+[P5-08](../../../docs/p5-08-acceptance.md) records the CR-1 fix and deterministic offline acceptance,
+qualified manual acceptance of the live password challenge, and six accepted native Chromium BFCache
+restorations on a local build with synthetic services and data. [P5-09](../../../docs/p5-09-acceptance.md)
+records qualified deployed acceptance. Deployed clock rollback, token renewal and BFCache restoration
+remain unverified. CR-1 is not waived, and final production release is not authorized.
 
 ## Runtime and UI boundary (P5-05.3)
 
@@ -57,20 +67,20 @@ checks existing flights first: expiry of an already blocked/revoked old handle d
 does not invalidate that flight. Already blocked failed-renewal state was invalidated by A-01.
 
 Expiry is latched once per current credential identity (generation/revision authenticated), before
-observers run. Repeat expired reads/old timer callbacks do not rotate or republish it, even if wall
-time later moves backward. Credential replacement resets only this deduplication latch, never the
-durable epoch. Safety-window entry at positive remaining lifetime is not actual expiry. A new
-accepted credential can establish its own later expiry. Generation retirement still handles logout,
-replacement, terminal failure and document retirement. Expiry itself starts no network activity;
-already requested on-demand/explicit recovery remains allowed and joins reentrant recovery once.
+observers run. Repeat expired reads and old timer callbacks do not rotate the epoch or republish
+expiry, even if wall time later moves backward. Credential replacement clears the latch for the new
+identity; the durable epoch is not reset. Safety-window entry at positive remaining lifetime is not
+actual expiry. A new accepted credential can establish its own later expiry. Generation retirement
+still handles logout, replacement, terminal failure and document retirement. Expiry itself starts no
+network activity; already requested on-demand/explicit recovery remains allowed and joins reentrant
+recovery once.
 
-**CR-1 qualification:** the latch prevents duplicate epoch publication, but does not keep the
-same credential capability unusable after a backward wall-clock adjustment. The independent
-P5-06.5d source review confirmed this gap; the operator deferred correction and offline
-verification to P5-08 as a mandatory production release gate. The shipped listing UI requires
-explicit renewal from expired state; no authorization bypass was established. See the
-[P5-06 acceptance record](../../../docs/p5-06-acceptance.md). This paragraph does not
-change the historical F2 evidence or claim a correction was made.
+**CR-1:** once expiry is observed, clock rollback cannot make the same credential revision usable.
+Lease reads, acquisition and asynchronous renewal returns enforce the latch. The
+[P5-06 review](../../../docs/p5-06-acceptance.md#qualifications-and-outstanding-verification) records
+the historical gap; the [P5-08 fix and verification](../../../docs/p5-08-acceptance.md#cr-1--accepted-for-deterministic-offline-verification-only)
+are accepted for deterministic offline verification only. Deployed clock rollback was not verified.
+CR-1 is not waived.
 
 ### Application deadlines and credential validity
 
@@ -78,7 +88,7 @@ Centralized `AUTH_TIMING` defaults are **30 seconds** for sign-in, **30 seconds*
 
 Operation/challenge deadlines use both wall and monotonic clocks; either elapsed bound expires them. Timers settle pending runtime callers without awaiting SDK network completion. Commit paths, subsequent actions and credential reads also enforce deadlines, so suspended/delayed browser timers cannot authorize stale results. Retirement clears timers/handles and synchronously disposes the **entire** attempt/cache; continuing then requires fresh sign-in. Timeout identifies local retirement, not confirmed server rejection, network cancellation or remote revocation.
 
-Access validity is `accessExpiresAt - (Date.now() / 1000 - clockDrift)`, using access metadata, never ID-token expiration. Acquisition above the **60-second** safety window returns a capability without renewal. At or below it (including an expired but renewable access token), acquisition starts/joins one on-demand refresh. Capability reads recheck session/identity/deadlines and fail closed inside that window while the wall clock is consistent; the CR-1 qualification above applies after backward clock adjustment. A delayed consumer must reacquire. Synchronous reads never start network activity. A local expiry timer updates usability only; it never refreshes or disposes an otherwise renewable session. Refresh cancels that timer because the adapter revokes its old handle before delivering the replacement. Acquisitions join an existing flight **before** inspecting that revoked handle. A replacement with at most 60 seconds remaining is rejected and retired, not refreshed in a loop.
+Access validity is `accessExpiresAt - (Date.now() / 1000 - clockDrift)`, using access metadata, never ID-token expiration. Acquisition above the **60-second** safety window can return a capability without renewal only if the revision has not been latched as expired. Within the window or after latched expiry, acquisition starts/joins one on-demand refresh when the session is renewable. Capability reads recheck session, identity, deadlines, the safety window and the expiry latch. A delayed consumer must reacquire. Synchronous reads never start network activity. A local expiry timer updates usability only; it never refreshes or disposes an otherwise renewable session. Refresh cancels that timer because the adapter revokes its old handle before delivering the replacement. Acquisitions join an existing flight **before** inspecting that revoked handle. A replacement with at most 60 seconds remaining is rejected and retired, not refreshed in a loop.
 
 Refresh policy inspects **both error code and recovery**. Definitive `refresh-rejected`, invalid/revoked handles, malformed outcomes, fresh-sign-in recovery and timeouts retire the attempt. Only completed `refresh-unavailable` + `retry-refresh` with an eligible handle preserves it for a later explicit retry/acquisition. Old credentials stay blocked after that transient failure. This is not a claim that the refresh credential was rejected by Cognito. All joined callers settle consistently; no captured token survives an asynchronous wait. SDK-internal retries remain accepted unchanged.
 
@@ -92,7 +102,7 @@ Refresh policy inspects **both error code and recovery**. Definitive `refresh-re
 - `invalidateIfCurrent(identity, "expired" | "forbidden")` retires only the still-current generation **and** revision.
 - `subscribeInvalidation(listener)` synchronously lets P5-06 clear protected data/cursors and abort supported requests on lifecycle retirement. References are invalid before observers run; one throwing observer does not prevent other observers or cleanup. Unsubscribe when the consumer is retired.
 
-No raw ID/refresh token leaves the adapter. These capabilities retain no copied access-token string; retirement and refresh invalidate them. Expiry usability has the CR-1 clock-rollback qualification above. A token string already copied by a caller **cannot** be physically revoked; memory-only storage does not prevent active XSS or guarantee zeroization.
+No raw ID/refresh token leaves the adapter. These capabilities retain no copied access-token string; retirement and refresh invalidate them. Observed expiry keeps that revision unusable even after clock rollback. A token string already copied by a caller **cannot** be physically revoked; memory-only storage does not prevent active XSS or guarantee zeroization.
 
 P5-06 implements response-driven first-401 handling, at most one protected GET replay, conditional second-401 invalidation, backend-derived 403 policy, excluded refresh triggers, request cancellation, protected records and pagination. The [P5-06.2 listing adapter](../api/README.md) consumes these internal capabilities; the [P5-06.3 route-scoped controller/hook](../students/README.md) consumes guarded pages and sanitized lifecycle/recovery state. The admin route is integrated; generic API transport/public registration semantics are unchanged.
 
@@ -100,7 +110,7 @@ P5-06 implements response-driven first-401 handling, at most one protected GET r
 
 Hook unmount, client navigation and ordinary visibility changes preserve the session. `pagehide` invalidates the document runtime; persisted `pageshow` invalidates defensively so BFCache cannot revive retained credentials. Listeners are registered once per runtime, not per hook subscription; unmount never calls `destroy()`. That method is for document/test teardown only. A new document starts unauthenticated; no persistence, cross-tab messages or server session singleton exists.
 
-Logout synchronously retires the generation/operation/flight, clears private references and timers, disposes the attempt, settles pending callers, invokes the protected-data invalidation boundary and publishes unauthenticated state. It performs no remote sign-out or revocation. Browser lifecycle events are **not guaranteed** on every OS/browser termination. jsdom subscription/event tests do not prove real-browser behavior. Operator acceptance confirmed client navigation, reload, tab isolation and local logout; actual BFCache is accepted only for six Chromium local synthetic scenarios, with no Firefox, WebKit, deployed-browser or real-device claim, as recorded in the [P5-08 acceptance record](../../../docs/p5-08-acceptance.md).
+Logout synchronously retires the generation/operation/flight, clears private references and timers, disposes the attempt, settles pending callers, invokes the protected-data invalidation boundary and publishes unauthenticated state. It performs no remote sign-out or revocation. Browser lifecycle events are **not guaranteed** on every OS/browser termination. jsdom subscription/event tests do not prove real-browser behavior. Operator acceptance confirmed client navigation, reload, tab isolation and local logout. The [P5-08 BFCache record](../../../docs/p5-08-acceptance.md#actual-bfcache) accepts six native Chromium restorations on a local build with synthetic services and data. Firefox, WebKit, deployed restoration and real-device behavior remain unverified.
 
 ## Cognito adapter
 
@@ -150,6 +160,6 @@ The browser storage audit retains the known-key/synthetic-credential guard and a
 
 **P5-06 prerequisite (F-02) implemented in P5-06.1b:** the browser guard distinguishes coherent exact `/admin/students` document/RSC envelopes from protected API traffic without blanket-whitelisting `/admin`. Admin-route integration and audit hardening followed; A-07's browser redirect limitation remains scoped to the tested scenario. The committed classifier and both network guards were unchanged in P5-06.2.
 
-`playwright.production.config.ts` requires explicit isolated configured/no-env build directories via `STRUCTLAB_TEST_BUILD_DIR` and `STRUCTLAB_NOENV_BUILD_DIR`. Both copies must exclude all `.env*` files; the configured copy is built with synthetic integration variables, the no-env copy with all four integration variables removed. Production smoke verifies safe HTML/RSC, lazy browser SDK loading, sign-in/logout, mobile layout and unavailable configuration. No production smoke should use a developer-configured build. Actual BFCache acceptance requires an observed persisted `pageshow`; simulated events or a new document after Back are not that evidence. Current browser/security acceptance and approved deferrals are tracked in the [P5-08 acceptance record](../../../docs/p5-08-acceptance.md) and the [P5-06 record](../../../docs/p5-06-acceptance.md). The P5-08.4b targeted Firefox/WebKit production smoke uses the opt-in `playwright.production.compatibility.config.ts`; remaining browser/CORS checks are P5-08 work.
+`playwright.production.config.ts` requires explicit isolated configured/no-env build directories via `STRUCTLAB_TEST_BUILD_DIR` and `STRUCTLAB_NOENV_BUILD_DIR`. Both copies must exclude all `.env*` files; the configured copy is built with synthetic integration variables, the no-env copy with all four integration variables removed. Production smoke verifies safe HTML/RSC, lazy browser SDK loading, sign-in/logout, mobile layout and unavailable configuration. No production smoke should use a developer-configured build. The P5-08.4b targeted Firefox/WebKit production smoke uses the opt-in `playwright.production.compatibility.config.ts`. See the [P5-08 record](../../../docs/p5-08-acceptance.md) for scoped browser acceptance and the [P5-09 record](../../../docs/p5-09-acceptance.md) for deployed verification limits.
 
-`pnpm exec playwright test -c playwright.bfcache.config.ts` uses the isolated synthetic production build from `STRUCTLAB_TEST_BUILD_DIR`, removes **only** Chromium's default `--disable-back-forward-cache` switch, and retains routing, service-worker blocking and the server preload. It records actual document identity, page events and `notRestoredReasons`. Security assertions run even if the browser reloads; a case without `pageshow.persisted === true` is marked skipped/**NOT VERIFIED**, never a BFCache pass. No Firefox/WebKit installation is required or authorized by this diagnostic.
+`pnpm exec playwright test -c playwright.bfcache.config.ts` uses the isolated local production build from `STRUCTLAB_TEST_BUILD_DIR` with synthetic services and data. It runs the full Chromium binary, removes **only** the default `--disable-back-forward-cache` switch, and retains routing, service-worker blocking and the server preload. It records document identity, browser-generated page events and `notRestoredReasons`. Security assertions run even if the browser reloads; a restoration pass requires the original document identity and browser-generated `pageshow.persisted === true`. Without both, the case is marked skipped/**NOT VERIFIED**. No Firefox/WebKit installation is required or authorized by this diagnostic.
