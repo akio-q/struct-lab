@@ -163,13 +163,13 @@ Do not commit directly to `main`. Keep feature work on a personal branch and mer
 
 ## Deployment
 
-The public playground works without AWS integration configuration. Functional registration requires the public API URL, and Cognito sign-in requires the corresponding public Cognito configuration in `.env.example`. Production environment setup and acceptance remain P5-09 work.
+The public playground works without AWS integration configuration. Functional registration requires the public API URL, and Cognito sign-in requires the corresponding public Cognito configuration in `.env.example`. P5-09.2 configuration and P5-09.3 configuration/read-only review are complete on operator evidence; Production-only integration settings, API CORS/exposure configuration and deployed Cognito device tracking are recorded in the [P5-09 INTERIM acceptance record](docs/p5-09-acceptance.md). Actual deployed behaviour remains unverified; controlled deployment and final production release are **not authorized**.
 
 - Framework preset: Next.js
 - Install command: `pnpm install --frozen-lockfile`
 - Build command: `pnpm build`
 - Node version: 24.x
 
-Future frontend deployments must use Node.js 24.x. Vercel project settings were not changed or verified by this runtime standardization; actual deployment runtime verification remains a P5-09 task.
+Future frontend deployments must use Node.js 24.x. The original runtime standardization changed no Vercel settings; the operator subsequently set the project to 24.x under separate approval. Actual Vercel build execution and applicable deployed runtime verification remain P5-09 tasks.
 
 See [deployment](docs/deployment.md) for project setup, previews, rollback, and troubleshooting.
