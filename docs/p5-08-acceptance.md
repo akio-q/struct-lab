@@ -1,12 +1,19 @@
 # P5-08 — End-to-end verification: interim acceptance
 
-**2026-11-30 · P5-08.4b · IN PROGRESS. Production release is NOT AUTHORIZED.**
+**2026-11-30 · P5-08.8.1 · IN PROGRESS. Production release is NOT AUTHORIZED.**
 
 This checkpoint records the scoped CR-1/A-05 acceptance, the P5-08.4b cross-browser verification and local
-production smoke, the W-03 deferral, and the remaining P5-08/P5-09 gates. P5-08.4b is **complete with
-QUALIFIED acceptance**; P5-08 itself remains **IN PROGRESS**, and P5-08.5 (localhost/gateway-error CORS) is
-next. Neither CR-1 nor A-05 is waived. The [P5-06 qualified manual acceptance](p5-06-acceptance.md) and
-[P5-07 closeout](p5-07-acceptance.md) remain historical evidence; their limitations still apply.
+production smoke, the P5-08.5 localhost CORS verification, the P5-08.6 live `NEW_PASSWORD_REQUIRED` manual
+acceptance, the P5-08.7 final regression run and its P5-08.7.1 navigation-test hardening, the P5-08.8.1
+documentation closeout and PR preparation, the W-03 deferral, and the remaining P5-08/P5-09 gates. P5-08.4b is
+**complete with QUALIFIED acceptance**; P5-08.5 is **complete with QUALIFIED acceptance** of its explicitly
+verified localhost scope only; P5-08.6 is **complete with QUALIFIED manual acceptance** of the operator-executed
+scope only; P5-08.7 is **COMPLETE** after P5-08.7.1 hardened the one navigation-timing test and the full
+development E2E then passed 95/95. The local P5-08 implementation and regression work (P5-08.1–P5-08.7.1) is
+**complete**; overall P5-08 closeout remains **PENDING** until the pull request is merged and actual Node 24
+GitHub Actions execution and the Vercel Ignored Build Step are verified. P5-08 itself remains **IN PROGRESS**.
+Neither CR-1 nor A-05 is waived. The [P5-06 qualified manual acceptance](p5-06-acceptance.md) and [P5-07
+closeout](p5-07-acceptance.md) remain historical evidence; their limitations still apply.
 
 ## CR-1 — accepted for deterministic offline verification only
 
@@ -213,21 +220,346 @@ Both compatibility configurations are opt-in files; the default `playwright test
 ### Remaining unverified browser coverage
 
 Firefox/WebKit mobile, keyboard, motion and layout parity; Firefox/WebKit BFCache; deployed-browser and
-real-device behaviour; live CORS with deployed origins and gateway errors; deployed `Retry-After` emission
-and browser header exposure; live `NEW_PASSWORD_REQUIRED`; the combined renewal-to-initial-load browser
-scenario; and exhaustive authentication timing, including W-03 in production beyond the exercised journey.
+real-device behaviour; deployed-origin, true gateway 5xx/429 CORS; deployed `Retry-After` emission and
+browser header exposure; the unverified parts of the live challenge (operation sequence, pending-field
+clearing, focus, live Cancel and console); the combined renewal-to-initial-load browser scenario; and
+exhaustive authentication timing, including W-03 in production beyond the exercised journey.
+
+## P5-08.5 — localhost and gateway-error CORS verification
+
+**Status:** COMPLETE WITH QUALIFIED ACCEPTANCE (2026-11-30) for the explicitly verified localhost scope only.
+
+Executed against the documented development API
+(`https://tstq9li2el.execute-api.eu-north-1.amazonaws.com`), whose identity was confirmed by `GET /health`
+returning `200` `{"status":"ok","service":"struct-lab-backend"}`. Seven bounded, single-attempt HTTP probes
+(OPTIONS and safe GET only, `--max-time 10`, no retries) were followed by three Chromium browser fetches on
+the exact documented origin. No registration POST, no Authorization credential, no protected student data
+retrieval, no throttling and no live authentication occurred.
+
+| Scenario                                            | Result                                                                                          |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Documented localhost origin `http://localhost:3000` | PASS — ACAO granted on preflight, actual and 401                                                |
+| GET preflight                                       | PASS — 204, `allow-methods: GET,POST`, `allow-headers: authorization,content-type`, max-age 300 |
+| POST `/students` preflight (Content-Type)           | PASS — same grant                                                                               |
+| GET `/admin/students` preflight (Authorization)     | PASS — same grant                                                                               |
+| Public `GET /health`                                | PASS — 200, browser-readable (`type=cors`)                                                      |
+| Unauthenticated gateway/authorizer 401              | PASS — 401 `{"message":"Unauthorized"}`, `WWW-Authenticate: Bearer`, browser-readable           |
+| Non-allowed origin `http://localhost:3999`          | PASS — no ACAO on preflight or actual; browser rejected the fetch                               |
+
+Preserved open requirements:
+
+- True gateway 5xx / 429 CORS: **NOT VERIFIED** (not deliberately generated).
+- Deployed `Retry-After` emission: **NOT VERIFIED**.
+- Actual cross-origin browser exposure of `Retry-After`: **NOT VERIFIED**.
+- `Access-Control-Expose-Headers` was absent on all observed responses.
+- `Vary: Origin` was absent on all observed responses.
+- The deployed frontend origin is not approved and belongs to P5-09.
+
+Absence of `Access-Control-Expose-Headers` is an observation from these responses, not proof that every
+deployed response path could never emit `Retry-After`. Before release, the backend/API Gateway CORS and
+response-header-exposure configuration must be reviewed and the deployed `Retry-After` path independently
+verified. A-05 remains unwaived; its acceptance stays limited to offline and guarded synthetic-browser scope.
+
+Evidence: `build/evidence/p5085-cors-verification-20261130/` (gitignored). The completed probes are not
+re-executed by later documentation checkpoints.
+
+## P5-08.7 — final regression verification
+
+**Status:** **COMPLETE (2026-11-30)** — the initial full development E2E run was 94/95, then P5-08.7.1
+established the root cause and applied the smallest synchronization correction to the one affected test. No
+application or dependency change was made. Three independent targeted runs passed, and the full development
+E2E then passed **95/95**. The original failed execution is preserved below. P5-08 remains **IN PROGRESS**;
+P5-08.8 closeout is now in progress.
+
+Environment: Windows x64, Node.js 24.18.0, pnpm 11.14.0, Playwright 1.64.1, previously installed Chromium
+(revision 1248). Ports 3000/3100/3101 were free before execution.
+
+| Check                        | Command                                                                              | Result                                                               |
+| ---------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| Unit suite                   | `pnpm test`                                                                          | **1298/1298 passed, 64 files**, 0 failed, 0 skipped, exit 0, 39.81 s |
+| Lint                         | `pnpm lint`                                                                          | exit 0                                                               |
+| Typecheck                    | `pnpm typecheck`                                                                     | exit 0                                                               |
+| Formatting                   | `pnpm format:check`                                                                  | exit 0                                                               |
+| Whitespace                   | `git diff --check`                                                                   | exit 0                                                               |
+| Development E2E collection   | `playwright test --list --project=chromium`                                          | 95 tests / 13 files                                                  |
+| Development E2E              | `playwright test -c playwright.config.ts --project=chromium --workers=1 --retries=0` | **94 passed, 1 failed, 0 skipped**, exit 1, ~2.5 min                 |
+| Configured production build  | `pnpm build` (synthetic env)                                                         | exit 0, `BUILD_ID 27HuND1PHLOtZ_9as3Sug`                             |
+| No-env production build      | `pnpm build` (no integration vars)                                                   | exit 0, `BUILD_ID _vk60Nn8xbp-1lVMyVqMu`                             |
+| Production smoke             | `playwright.production.config.ts`                                                    | **8/8 passed**, exit 0, 14.3 s                                       |
+| W-01 registration production | opt-in Chromium wrapper for `registration.production.spec.ts`                        | **1/1 passed**, exit 0, 6.5 s                                        |
+
+The unit baseline was 1295 before the W-01/W-02 regressions; the current count is **1298**, consistent with
+the three added regressions.
+
+### The single development failure
+
+`auth.spec.ts:252` — “real full-document departure retires authentication before returning” — failed with a
+Playwright strict-mode violation: `getByTestId("array-canvas")` resolved to two elements during a real
+`location.assign` navigation, with the page snapshot still mid-load. The application renders one array canvas
+per structure panel, and a single isolated diagnostic run of that one test (one worker, zero retries) passed
+1/1. It was therefore classified as a **navigation-timing flake under the mandated one-worker dev run**, not an
+application regression, and it was not retried to manufacture a suite pass; the initial full-suite result
+stayed 94/95. P5-08.7.1 later established the cross-document root cause and applied the synchronization
+correction below.
+
+### P5-08.7.1 — navigation test hardening
+
+**Scope:** only `tests/e2e/auth.spec.ts`, only the affected test. No application source, dependency or
+lockfile change.
+
+**Reproduction.** Re-running the unmodified test five times in one fresh-server run reproduced **3 failed /
+2 passed**. Every failure had the same signature: `getByTestId("array-canvas")` resolved to two elements during
+the real `location.assign`, both reported `hidden`, while the captured page snapshot at failure showed the
+settled destination playground with exactly one Array canvas.
+
+**Root cause and confidence.** The application renders exactly one `ArrayCanvas` per document (the only
+`data-testid="array-canvas"` producer, mounted once through `StructureRenderer` → `ArrayView`); the signed-in
+login document renders none. A document-start `MutationObserver` on the destination saw no state with two
+canvases, and every failure snapshot showed one. The duplicate is therefore a **cross-document resolution
+artifact while the `location.assign` document swap is in flight**, not a genuine rendering defect. Confidence:
+**high** for the transient-document-swap classification; the exact Chromium/Playwright internal that briefly
+surfaces both documents was not separately instrumented.
+
+**Correction.** The test now waits for the intended destination URL and its load state before querying
+destination content:
+
+```ts
+await page.waitForURL((url) => url.pathname === "/" && url.searchParams.get("departure") === "1")
+await page.waitForLoadState("load")
+await expect(page.getByTestId("array-canvas")).toBeVisible()
+```
+
+This is pure synchronization. It adds no `.first()`/`.last()`/`.nth()`, sleeps, inflated timeouts, forced
+interactions, retries or skips, and it keeps the full-document departure (`location.assign`), the return
+navigation, the anonymous-state check and the protected-state assertions unchanged.
+
+**Targeted verification.** Three independent runs, each with a fresh `next dev`, one worker, zero retries and
+the existing guards: **1/1 passed, exit 0** each (10.1 s, 9.0 s, 9.0 s).
+
+**Final full development E2E.** One run of the complete default guarded Chromium suite, one worker, zero
+retries: **95/95 passed, 13 files, 0 failed, 0 skipped, 0 flaky**, exit 0, ~2.6 min.
+
+**Static validation.** `pnpm lint`, `pnpm typecheck`, `pnpm format:check` and `git diff --check` all exited 0
+after the correction. Only `tests/e2e/auth.spec.ts` and the six authorized documentation files differ from
+HEAD.
+
+### Build provenance
+
+Both variants were built from the authorized working tree (227/227 source files identical, all `.env*`
+excluded, `node_modules` junction, Next telemetry disabled, server AWS-denying preload preserved). Configured
+values were synthetic only: `NEXT_PUBLIC_API_BASE_URL=http://localhost:3100`, region `eu-north-1`, pool
+`eu-north-1_TEST123`, client `syntheticClient123`. The no-env build had all four absent. Distinguishability:
+`localhost:3100` appears in 3 configured client chunks and 0 no-env chunks; both builds produced distinct
+`BUILD_ID`s and the same five static routes.
+
+### Evidence
+
+`build/evidence/p5087-regression-20261130/` (gitignored, `MANIFEST.sha256`, 82 entries): preserved
+pre-existing `test-results/` artifacts, unit/lint/typecheck/format logs, development and production JSON
+reports and logs, the isolated diagnostic, build logs, provenance and build manifests. The original 94/95
+failure and its 1/1 isolated diagnostic remain unchanged in this directory.
+
+`build/evidence/p5087-1-navigation-hardening-20261130/` (gitignored, `MANIFEST.sha256`, 25 entries): the
+pre-fix five-run reproduction (3 failed / 2 passed), the document-start observer diagnostic, the three
+targeted runs, the final full-suite JSON/log, and the post-correction lint/typecheck/format logs.
+
+The unit suite (1298/1298), both isolated production builds, the 8/8 production smoke and the 1/1 W-01
+registration result were **not** rerun in P5-08.7.1 because no application source, test outside the affected
+scenario, dependency or lockfile changed; their P5-08.7 evidence remains valid. Andrii's original BFCache JSON
+remains unavailable on this workstation and was not recreated.
+
+## P5-08.8 — closeout and PR preparation (P5-08.8.1)
+
+**Status:** documentation closeout prepared; the pull request has **not** been created or merged. The local
+P5-08 implementation and regression work (P5-08.1–P5-08.7.1) is **complete**. Overall P5-08 closeout is
+**PENDING** on the mandatory gates below.
+
+### Reconciled final regression evidence
+
+| Evidence                                    | Result                       | Notes                               |
+| ------------------------------------------- | ---------------------------- | ----------------------------------- |
+| Unit suite                                  | **1298/1298 PASS, 64 files** | P5-08.7; unchanged                  |
+| Final Chromium development E2E              | **95/95 PASS, 13 files**     | P5-08.7.1; one worker, zero retries |
+| Chromium production smoke                   | **8/8 PASS**                 | P5-08.7                             |
+| Chromium registration production            | **1/1 PASS**                 | P5-08.7; W-01                       |
+| Configured production build                 | **PASS**                     | `BUILD_ID 27HuND1PHLOtZ_9as3Sug`    |
+| No-env production build                     | **PASS**                     | `BUILD_ID _vk60Nn8xbp-1lVMyVqMu`    |
+| Lint, typecheck, format, `git diff --check` | **PASS**                     | exit 0 each                         |
+
+The original **94/95** development run is preserved and is not erased by the later 95/95 result.
+
+### Navigation synchronization finding
+
+- Pre-fix reproduction of the unmodified test: **2/5 PASS** (3 failures), same strict-mode duplicate signature.
+- Cause: cross-document resolution during the `location.assign` document swap, not an application render defect.
+- Correction: **six inserted test-only lines** waiting for the destination URL and its load state; no
+  application implementation changed and no assertions weakened.
+- Post-fix targeted executions: **3/3 PASS**.
+- Final complete Chromium suite: **95/95 PASS**.
+
+### Evidence inventory (verified, gitignored, not committed)
+
+| Directory                                               | Manifest entries | Integrity |
+| ------------------------------------------------------- | ---------------- | --------- |
+| `build/evidence/p5084b3-verification-20261130/`         | 11               | matches   |
+| `build/evidence/p5085-cors-verification-20261130/`      | 17               | matches   |
+| `build/evidence/p5087-regression-20261130/`             | 82               | matches   |
+| `build/evidence/p5087-1-navigation-hardening-20261130/` | 25               | matches   |
+
+Andrii's original BFCache JSON remains unavailable on this workstation. The live password-challenge screenshots
+exist in the external operator conversation only. No evidence files were invented, and raw verification
+artifacts, credentials, user identifiers and environment files are not committed.
+
+### Mandatory gates still preventing overall P5-08 completion
+
+- The `dev/valentyn` → `main` pull request must be opened and merged (P5-08.8).
+- **Actual Node 24 GitHub Actions execution** must be observed on that PR/merge; the workflow is configured for
+  Node 24 and pnpm 11.14.0, but configuration alone is not evidence of a real run.
+- **Vercel Ignored Build Step** behaviour after PR #3 must be confirmed: the operator reports "only build
+  pre-production", but that setting alone does not prove a production build was skipped.
+
+These are P5-08 closeout gates. They are distinct from the **P5-09** deployed-release gates (deployed Node 24
+runtime, approved production HTTPS origin/CORS, deployed device-tracking gate, deployed `Retry-After` emission
+and cross-origin exposure, backend/API Gateway exposure review, true gateway 5xx/429 CORS, deployed frontend
+origin, live multi-page pagination and final release verification). Neither CR-1 nor A-05 is waived; AWS remains
+on the Free Plan; **production release is NOT AUTHORIZED**.
 
 ## Outstanding verification and release gates
 
-| Gate                                                                          | Status                                                                                                                                                                                                         |
-| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Deployed `Retry-After` emission and browser header exposure                   | NOT VERIFIED. Synthetic fixtures establish neither.                                                                                                                                                            |
-| Localhost and gateway-error CORS                                              | NOT VERIFIED. Next: P5-08.5. A browser network failure is not evidence of an observable HTTP status.                                                                                                           |
-| Actual BFCache restoration                                                    | ACCEPTED FOR CHROMIUM LOCAL SYNTHETIC SCENARIOS ONLY (6/6, independent review GO). Firefox, WebKit, deployed browsers and real devices are NOT VERIFIED; the original JSON is unavailable on this workstation. |
-| Remaining browser matrix                                                      | QUALIFIED. Targeted Firefox/WebKit development and production smoke accepted; no full parity, mobile, motion or BFCache claim.                                                                                 |
-| Live `NEW_PASSWORD_REQUIRED`                                                  | NOT VERIFIED; requires separate authorization before any account change.                                                                                                                                       |
-| Updated Node 24 CI; final local production builds and regression verification | Outstanding. The P5-08.4b isolated builds and local checks are not CI evidence.                                                                                                                                |
-| Vercel Ignored Build Step after PR #3                                         | NOT VERIFIED.                                                                                                                                                                                                  |
-| P5-09 deployed release gates                                                  | Separate: deployed Node 24 runtime, approved production HTTPS origin/CORS, device tracking, environment and final release verification.                                                                        |
+| Gate                                                          | Status                                                                                                                                                                                                                                                                   |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Deployed `Retry-After` emission and browser header exposure   | NOT VERIFIED. Synthetic fixtures establish neither.                                                                                                                                                                                                                      |
+| Localhost CORS (documented origin)                            | QUALIFIED — P5-08.5 verified localhost origin, GET/POST preflight, Content-Type/Authorization, public 200, unauthenticated 401 and non-allowed-origin rejection. True gateway 5xx/429 CORS remain NOT VERIFIED.                                                          |
+| Deployed-origin, gateway 5xx/429 and Retry-After exposure     | NOT VERIFIED — requires backend/API Gateway exposure-configuration review and P5-09 deployed-origin approval. Absence of `Access-Control-Expose-Headers` observed locally is not proof of deployed behaviour.                                                            |
+| Actual BFCache restoration                                    | ACCEPTED FOR CHROMIUM LOCAL SYNTHETIC SCENARIOS ONLY (6/6, independent review GO). Firefox, WebKit, deployed browsers and real devices are NOT VERIFIED; the original JSON is unavailable on this workstation.                                                           |
+| Remaining browser matrix                                      | QUALIFIED. Targeted Firefox/WebKit development and production smoke accepted; no full parity, mobile, motion or BFCache claim.                                                                                                                                           |
+| Live `NEW_PASSWORD_REQUIRED`                                  | QUALIFIED — P5-08.6 operator-executed manual acceptance (2026-11-30) of the challenge screen, validation, completion, Signed In and sign-out. Operation sequence, pending-field clearing, focus, live Cancel and console remain unverified; see below.                   |
+| P5-08 local implementation and regression (P5-08.1–P5-08.7.1) | COMPLETE — implementation, qualified acceptances, final local regression and navigation-test hardening are recorded; see the P5-08.8 closeout section above.                                                                                                             |
+| Final offline regression (P5-08.7)                            | COMPLETE — 1298/1298 unit, lint/typecheck/format/diff, 8/8 production smoke and W-01 registration 1/1 passed; the initial 1-worker development E2E was 94/95, then P5-08.7.1 hardened the one navigation test (three targeted 1/1 runs) and the full suite passed 95/95. |
+| P5-08 closeout (P5-08.8)                                      | PENDING — requires PR merge plus actual Node 24 GitHub Actions execution and Vercel Ignored Build Step evidence. Not production authorization.                                                                                                                           |
+| Updated Node 24 CI                                            | OUTSTANDING — mandatory P5-08 closeout gate. The workflow configures Node 24 and pnpm 11.14.0, but an actual run has not been observed.                                                                                                                                  |
+| Vercel Ignored Build Step after PR #3                         | NOT VERIFIED — mandatory P5-08 closeout gate. Operator reports "only build pre-production"; a real production build skip has not been demonstrated.                                                                                                                      |
+| P5-09 deployed release gates                                  | Separate: deployed Node 24 runtime, approved production HTTPS origin/CORS, device tracking, environment and final release verification.                                                                                                                                  |
 
-P5-06 remains qualified: initial listing and renewal observations do not verify live multi-page pagination or independently captured offline failure traffic. Earlier network-guard, SDK lifecycle/migration and deployment limitations remain as recorded in the linked acceptance records and [deployment guide](deployment.md). AWS remains on the Free Plan. These scoped acceptances do not complete P5-08 or authorize production release.
+P5-06 remains qualified: initial listing and renewal observations do not verify live multi-page pagination or independently captured offline failure traffic. Earlier network-guard, SDK lifecycle/migration and deployment limitations remain as recorded in the linked acceptance records and [deployment guide](deployment.md). AWS remains on the Free Plan. These scoped acceptances do not complete P5-08 or authorize production release; P5-08 closeout remains pending PR merge and actual Node 24 CI and Vercel Ignored Build Step evidence.
+
+## P5-08.6 — live `NEW_PASSWORD_REQUIRED` (qualified manual acceptance)
+
+**Status:** COMPLETE WITH QUALIFIED MANUAL ACCEPTANCE (2026-11-30) of the operator-executed scope only. The
+operator created, used and deleted a dedicated development test account and completed the live challenge
+manually; this record captures that evidence and the parts that remain unverified. No further live
+authentication or AWS account operation is authorized.
+
+### Operator-executed evidence (2026-11-30)
+
+- A dedicated development test user was created; email verified, account enabled, initial state
+  `FORCE_CHANGE_PASSWORD`, and the user was added to the `teachers` group.
+- Local StructLab displayed **Set a New Password** after sign-in with a temporary password. New password and
+  confirmation fields appeared; no email field was displayed; **Update Password** and **Cancel** were
+  available.
+- Empty-field and mismatched-password validation passed according to the operator.
+- The first challenge session was interrupted and the original temporary password was lost. A subsequent
+  attempt successfully completed **Update Password**; StructLab displayed **Signed In** with **View Students**,
+  **Back to playground** and **Sign Out** available.
+- Cognito **Confirmed** status was confirmed by the operator; **Sign Out** returned to the empty login form;
+  test-account deletion was confirmed by the operator.
+- Screenshots were reviewed in the external operator conversation, not in this repository. No local screenshot
+  files exist and none were invented.
+- The exact account-recovery procedure between the interrupted and successful attempts was **not independently
+  recorded** and is not assumed.
+
+### Remaining unverified for the live challenge
+
+Unless additional actual evidence is produced, these remain unverified: the exact live Cognito operation
+sequence; network-request absence during invalid input; password-field clearing while submission was pending;
+heading focus; live Cancel behaviour; live missing-required-attribute handling; a clean browser console; and
+the cause of the initial session interruption. Previously accepted synthetic evidence still covers the
+applicable behaviours; this manual acceptance does not establish exhaustive live authentication verification.
+
+### Synthetic versus live evidence
+
+The existing acceptance is **synthetic**: `tests/e2e/auth.spec.ts` (`real NEW_PASSWORD_REQUIRED submits only
+missing normalized attributes`) runs the installed SDK against exact FIFO Cognito transport fixtures with the
+network guard blocking live traffic. It proves the request/response contract and the challenge UI, but it is
+not live Cognito evidence. Live verification must be a manual operator run against the real development pool.
+
+### Required Cognito user state
+
+- Status **`FORCE_CHANGE_PASSWORD`** — the only state that yields `NEW_PASSWORD_REQUIRED` on sign-in. Created
+  with a temporary password and **without** a permanent password (or an admin reset that forces a change).
+- Username is the email address (the backend documents email-based sign-in).
+- Membership in the **`teachers`** group, so the post-challenge session is a valid teacher for later
+  protected-listing checks. Group membership does not itself trigger the challenge; it is required for the
+  account to be representative.
+- Attributes: `email` present and verified. If the pool marks `name`/`phone_number`/etc. as required and they
+  are absent, the challenge will also render those dynamic attribute fields — this is expected and should be
+  recorded as observed, not treated as a defect.
+
+### Temporary-password prerequisites
+
+- The temporary password must satisfy the pool password policy (a weak value is rejected by Cognito).
+- It is single-use: successful challenge completion replaces it with the chosen permanent password.
+- It must be entered only into the live form; it is never stored by the application and must not be captured
+  in evidence, logs, screenshots or the terminal history.
+
+### Expected frontend behaviour
+
+- After entering email + temporary password and **Sign In**: heading **"Set a New Password"** receives focus;
+  the description explains that only requested details are collected; there is **no** email/password sign-in
+  field.
+- Fields: **New password**, **Confirm new password** (`autocomplete="new-password"`), plus exactly the
+  any-missing required attributes the pool reports; buttons **Update Password** and **Cancel**.
+- Local validation before any request: empty password/confirmation and password confirmation mismatch show
+  inline errors and focus the first invalid field; no network call is made.
+- On submit both password fields are cleared immediately; the temporary password never enters React state.
+- **Cancel** retires the attempt, clears detached inputs and returns to the sign-in form.
+- On acceptance: heading **Signed In**, with **View Students**, **Back to playground** and **Sign Out**. Local
+  **Sign Out** returns to the sign-in form.
+
+### Required evidence
+
+Observed operation sequence `InitiateAuth:USER_SRP_AUTH` → `RespondToAuthChallenge:PASSWORD_VERIFIER` →
+`RespondToAuthChallenge:NEW_PASSWORD_REQUIRED` → accepted; the challenge screen and the Signed In screen;
+empty/duplicate-submission validation; cleared password fields; clean console without hydration errors. No
+passwords, tokens, session ids, canonical usernames or protected records in any artifact.
+
+### Account side effects and cleanup
+
+- The temporary password is consumed; the chosen permanent password becomes the account credential.
+- The account persists in the pool unless disabled or deleted (a change requiring separate approval).
+- Device metadata may be recorded by the SDK only if the pool has device tracking enabled; ADR-009 requires
+  it disabled, and an unexpected device challenge is a side effect to record, not resolve here.
+- Cleanup: after evidence capture, **disable or delete the disposable user** under separate approval. Never
+  reset or modify an existing teacher account to induce the challenge.
+
+### AWS Console procedure (manual, separately approved)
+
+1. AWS Console → **Cognito** → **User pools** → select the development pool (region `eu-north-1`, pool id from
+   the configured environment; do not print values).
+2. **Users** → **Create user**. Enter a disposable email, mark it verified, and **do not** send an invitation.
+3. Choose **Set a password** with a strong temporary value and **do not** create a permanent password, so the
+   status becomes `FORCE_CHANGE_PASSWORD`.
+4. After creation, add the user to the **`teachers`** group (Users → user → **Group membership** → Add).
+5. Confirm **Sign-in status / User status = `FORCE_CHANGE_PASSWORD`** and that no required attribute is
+   unintentionally absent.
+
+### Frontend verification procedure (manual, separately approved)
+
+1. Ensure `.env.local` holds the documented dev API and Cognito identifiers (already configured; do not print).
+2. `pnpm dev`, open `http://localhost:3000/login`.
+3. Sign in with the disposable email and temporary password; confirm the **Set a New Password** screen and
+   that no email field is shown.
+4. Submit empty, then mismatched, values to confirm local validation without network calls.
+5. Enter a policy-compliant new password (and any requested attributes) and **Update Password**.
+6. Confirm **Signed In**; **do not** open **View Students** (protected data retrieval is out of scope). Sign
+   Out and confirm return to the sign-in form with cleared fields.
+7. Capture sanitized evidence and then perform cleanup under the approved step.
+
+### Decisions requiring operator approval
+
+- Create one disposable development teacher test account in `FORCE_CHANGE_PASSWORD` in the `teachers` group.
+- Perform one live sign-in and challenge completion with that account.
+- Disable or delete the disposable account afterward.
+- Any of the above must not touch an existing teacher account. These decisions were approved and the run was
+  executed on 2026-11-30 within the qualified scope recorded above; the procedure below is retained as
+  reference, and no further live authentication is authorized.
