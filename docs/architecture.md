@@ -98,13 +98,14 @@ centralized once-per-current-credential expiry across timer, point-of-use and ne
 including delayed timers. Benign refreshes and valid flights crossing old-token expiration remain
 distinct. The later independent P5-06.5d review found **CR-1**: after observed local expiry,
 backward wall-clock adjustment can make the same client credential identity appear usable again.
-The shipped listing gate still requires explicit renewal and server JWT expiry remains authoritative;
-this source-level limitation is **unresolved** and operator-deferred to P5-08 as a mandatory
-production release gate. See the [P5-06 acceptance record](p5-06-acceptance.md).
+The shipped listing gate still requires explicit renewal and server JWT expiry remains authoritative.
+P5-08 extended the expiry latch to lease reads, acquisition and asynchronous renewal returns.
+[CR-1 is accepted for deterministic offline verification](p5-08-acceptance.md#cr-1--accepted-for-deterministic-offline-verification-only)
+and remains **NOT WAIVED**; deployed clock-rollback behaviour was not verified.
 
-P5-05 is **COMPLETE WITH APPROVED VERIFICATION DEFERRALS**; its [historical acceptance record](p5-05-acceptance.md) preserves the original sign-in evidence and gates. P5-06 protected HTTP integration, admin listing UI and audit hardening are implemented, with qualified operator-reported manual acceptance of teacher listing and renewal on 2026-11-29. Live multiple-page pagination and independent capture of offline failure traffic remain unverified. P5-07 is the next development stage. The [P5-06 acceptance record](p5-06-acceptance.md) is authoritative for current status; production release is not authorized.
+The [P5-05](p5-05-acceptance.md) and [P5-06](p5-06-acceptance.md) records preserve prior authentication and listing evidence, including qualified manual renewal from a local frontend. Offline failure traffic was not independently captured. The later [P5-09 record](p5-09-acceptance.md) records operator-confirmed deployed listing and live multi-page pagination. Actual deployed token renewal remains unverified.
 
-`/login` adds a public static server page with route metadata and a small client authentication flow. Its server/hydration shell contains no credential form; browser-only configuration validation and the existing sanitized `useAuth()` hook enable the form after hydration. Authentication is not initialized by the root layout, playground or registration. Transient form inputs never enter server props/RSC, URLs or persistent application storage. Client navigation preserves the private document session; reload clears it. Login UI does not authorize teacher access or fetch protected records; its **View Students** link is not an authorization gate. See [the authentication boundary](../src/lib/auth/README.md) for lifecycle, recovery and test contracts. Protected listing and HTTP replay are implemented as separate P5-06 boundaries.
+`/login` adds a public static server page with route metadata and a small client authentication flow. Its server/hydration shell contains no credential form; browser-only configuration validation and the existing sanitized `useAuth()` hook enable the form after hydration. Authentication is not initialized by the root layout, playground or registration. Transient form inputs never enter server props/RSC, URLs or persistent application storage. Client navigation preserves the memory-only session within its document; reload clears it. Local logout retires the session and protected data without remote revocation. Back navigation accepted within this architecture does not establish deployed BFCache restoration. Login UI does not authorize teacher access or fetch protected records; its **View Students** link is not an authorization gate. See [the authentication boundary](../src/lib/auth/README.md) for lifecycle, recovery and test contracts. Protected listing and HTTP replay are implemented as separate P5-06 boundaries.
 
 ## Internal protected listing boundary (P5-06.2)
 
@@ -399,7 +400,7 @@ CI lives in `.github/workflows/ci.yml`. It runs on every pull request targeting 
 
 ## Deployment
 
-The app targets Vercel. The prerendered public playground works without AWS integration configuration. Functional registration requires the public API URL; Cognito sign-in requires its public identifiers. These build-time values are not secrets. Production environment setup and acceptance remain P5-09 work.
+The app uses Vercel Hobby and the existing AWS Free Plan integration. The prerendered public playground works without AWS integration configuration. Functional registration requires the public API URL; Cognito sign-in requires its public identifiers. These build-time values are not secrets. The [P5-09 acceptance record](p5-09-acceptance.md) records the controlled deployment, qualified live acceptance and remaining gates.
 
 - Framework preset: Next.js
 - Install command: `pnpm install --frozen-lockfile`
@@ -407,6 +408,6 @@ The app targets Vercel. The prerendered public playground works without AWS inte
 - Node version: 24.x
 - `packageManager` pins pnpm 11.14.0
 
-The supported frontend major is Node.js 24.x across local development, CI and future Vercel deployments; the currently verified local version is 24.18.0. The separate backend AWS Lambda runtime remains `nodejs22.x`. [ADR-010](decisions.md#adr-010-frontend-nodejs-24-runtime-standardization) supersedes the unperformed frontend Node 22 verification checkpoint, not live refresh/password-challenge, remaining cross-browser/CORS verification or P5-09 deployment acceptance. Actual Chromium BFCache is accepted for six local synthetic scenarios only; Firefox, WebKit, deployed browsers and real devices remain unverified, as recorded in the [P5-08 acceptance record](p5-08-acceptance.md). GitHub Actions execution under Node 24 is now verified by operator evidence (24.22.3, Quality gate PASS, `main` workflow #9 SUCCESS), but the actual deployed Vercel Node 24 runtime remains unverified (P5-09).
+The supported frontend major is Node.js 24.x ([ADR-010](decisions.md#adr-010-frontend-nodejs-24-runtime-standardization)); the separate backend Lambda runtime remains `nodejs22.x`. [P5-08](p5-08-acceptance.md) records actual Node 24 CI execution and six accepted native Chromium BFCache restorations on a local build with synthetic services and data. The operator confirmed Node.js 24.x metadata for six deployed Vercel Functions. Direct Vercel build-time Node version evidence and actual deployed BFCache remain unverified.
 
-`main` normally deploys to production and every other branch produces a preview deployment, but as of 2026-11-30 the Vercel Ignored Build Step skips production builds, so merges to `main` currently produce canceled production deployments. CI verifies code quality but never deploys. See [Deployment](deployment.md) for setup, previews, rollback, and troubleshooting.
+GitHub Actions verifies code quality. Vercel hosts Production and Preview separately; a Preview or repository update does not imply a new Production deployment. See [Deployment](deployment.md) for setup, accepted deployment identity, rollback and troubleshooting. **Final production release — NOT AUTHORIZED.**

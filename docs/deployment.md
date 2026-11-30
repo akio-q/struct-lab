@@ -4,7 +4,7 @@ StructLab is a Next.js App Router application with a public playground, registra
 
 ## Target
 
-Vercel is the reference host. The repository contains no `vercel.json`. The defaults below describe the frontend build; saved production integration configuration is complete on operator evidence, while deployed acceptance remains P5-09 work. P5-06 protected listing retains qualified manual acceptance; P5-07 minimatch/hydration hardening has completed local acceptance, **not** production or deployment approval; P5-08 end-to-end verification is **complete with qualified acceptance**. The [P5-09 INTERIM acceptance record](p5-09-acceptance.md) tracks current evidence and gates; the [P5-08 record](p5-08-acceptance.md) preserves the preceding handoff, the [P5-06 record](p5-06-acceptance.md) preserves qualified listing acceptance, the [P5-05 record](p5-05-acceptance.md) preserves the earlier authentication checkpoint, and the [P5-07 record](p5-07-acceptance.md) preserves the hardening closeout.
+StructLab uses **Vercel Hobby** and the existing **AWS Free Plan** integration. The repository contains no `vercel.json`. The [P5-09 acceptance record](p5-09-acceptance.md) tracks the controlled deployment, qualified live acceptance and mandatory release gates. Earlier scoped evidence remains in the [P5-05](p5-05-acceptance.md), [P5-06](p5-06-acceptance.md), [P5-07](p5-07-acceptance.md) and [P5-08](p5-08-acceptance.md) records.
 
 | Setting         | Value                               |
 | --------------- | ----------------------------------- |
@@ -19,7 +19,7 @@ Vercel is the reference host. The repository contains no `vercel.json`. The defa
 
 Node.js 24.x is the supported frontend major for local development, CI and future Vercel deployments. The currently verified local version is 24.18.0 with pnpm 11.14.0. [Vercel supports Node.js 24.x](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions) and rolls minor/patch updates within the selected major; `engines.node` is deliberately `24.x`, not a patch pin.
 
-Per [ADR-010](decisions.md#adr-010-frontend-nodejs-24-runtime-standardization), the separate backend AWS Lambda runtime remains `nodejs22.x`; the two repositories do not need matching Node majors. Frontend Node 22 verification was not performed and is superseded. No Vercel project settings were changed or deployments triggered by this decision. Verify the actual deployed frontend runtime separately in P5-09.
+Per [ADR-010](decisions.md#adr-010-frontend-nodejs-24-runtime-standardization), the separate backend AWS Lambda runtime remains `nodejs22.x`; the two repositories do not need matching Node majors. Frontend Node 22 verification was not performed and is superseded. The operator confirmed Node.js 24.x in metadata for six deployed Vercel Functions. Direct build-time Node version evidence remains **NOT VERIFIED**.
 
 ## First-time Vercel setup
 
@@ -32,15 +32,15 @@ Per [ADR-010](decisions.md#adr-010-frontend-nodejs-24-runtime-standardization), 
 7. During separately approved P5-09 setup, configure the required public integration values from `.env.example` for the intended environments; a playground-only build needs none.
 8. Deploy only after the applicable approvals and release gates are satisfied.
 
-Vercel creates a production deployment from `main` and a preview deployment for every other branch and pull request.
+Vercel targets Production from `main` and Preview from other branches and pull requests, subject to the project's build-skip settings.
 
 ## Environment variables
 
 The public playground requires no AWS integration configuration. Registration requires `NEXT_PUBLIC_API_BASE_URL`; teacher sign-in requires `NEXT_PUBLIC_COGNITO_REGION`, `NEXT_PUBLIC_COGNITO_USER_POOL_ID` and `NEXT_PUBLIC_COGNITO_CLIENT_ID`. These are public build-time values, not secrets; never supply a client secret. For local overrides, copy `.env.example` to `.env.local`; that file is gitignored and must not be committed.
 
-**2026-11-30 update:** P5-09.2 saved Vercel configuration and P5-09.3 AWS/Cognito configuration plus the accepted backend review are complete within their configuration/read-only scopes. The four integration variables are configured for **Production only**, not Preview or Development. Production origin/domain approval, deployed API CORS/exposure configuration and the ADR-009 device-tracking configuration gate have operator evidence. Actual inlining, Node 24 execution, response CORS, `Retry-After` emission/readability and final deployed acceptance remain open. Detailed evidence and the mandatory gate matrix are centralized in the [P5-09 INTERIM acceptance record](p5-09-acceptance.md). No Vercel or AWS settings are changed by this documentation checkpoint.
+The four integration variables are configured for **Production only**, not Preview or Development. The operator confirmed Production domain approval, deployed API CORS/exposure configuration and deployed Cognito **Don't remember** device tracking. Qualified live workflows demonstrate usable integration on the accepted deployment; independent build-time inlining evidence remains unverified.
 
-Before final production release, the mandatory deployed-response and acceptance gates in the [P5-09 matrix](p5-09-acceptance.md#interim-acceptance-and-remaining-gates) must close. Approved origin and exposure configuration plus the completed backend review do not verify actual production-origin CORS, gateway 429/5xx CORS or Retry-After emission/browser readability. P5-08 is **complete with qualified acceptance**; historical unit/build/browser/CI evidence, the initial 94/95 and later 95/95 navigation results, Chromium-only local synthetic BFCache scope and incomplete live-challenge details remain in the [P5-08 acceptance record](p5-08-acceptance.md). P5-06 listing/renewal observations do not prove live multi-page pagination. CR-1/A-05 remain **NOT WAIVED**, W-03 **OPEN / DEFERRED**, SDK migration ownership open, and Vercel Node 24 execution/applicable runtime unverified. **Production release is NOT AUTHORIZED.**
+Production-origin CORS passed for the observed HTTP 401 only. Its `Access-Control-Expose-Headers` included `retry-after`; actual `Retry-After` emission, JavaScript readability of a present header, and true gateway 429/5xx CORS remain unverified. The backend CDK reference still differs from the deployed CORS settings; reference alignment is a follow-up. See the [P5-09 release gates](p5-09-acceptance.md#remaining-verification-and-release-gates).
 
 ## Continuous integration and deployment
 
@@ -55,11 +55,20 @@ Keep both green. CI is the required branch protection check; Vercel preview fail
 
 Each pull request gets its own URL. Use it to review visual and interaction changes, and include the link in PR notes when a change is layout-heavy.
 
-Preview deployments run against the same code as the branch, so they are the fastest way to check a fix on a phone-sized viewport before merging.
+Preview deployments use the associated branch revision and Preview-scoped environment settings. The operator confirmed a new Preview after PR #5; the accepted Production deployment remained Ready. Preview deployment does not establish live Production integration or real-device coverage.
 
 ## Production deployment
 
-Merging to `main` normally triggers a production deployment. **As of 2026-11-30 the Vercel Ignored Build Step remains Only build pre-production**; PR #3/#4 production builds were canceled. The earlier November 9 production deployment remains Ready. The proposed candidate is `f3c4ea8cd0f2c629ba22a911f4bc13de6cff3098`, verified to contain accepted P5-08 implementation; later branch changes are documentation-only. Evaluate an exact-SHA fresh Production deployment first, then a fresh rebuild of the canceled candidate entry if supported; a temporary Ignored Build Step change is a last-resort proposal, not a requirement or approval. Mechanism availability is unverified. See the [controlled deployment and rollback proposal](p5-09-acceptance.md#controlled-deployment-proposal--approval-required). Production domain assignment makes the candidate public even before formal release acceptance. **Controlled deployment and final production release are NOT AUTHORIZED.** After a separately approved real production deployment finishes:
+The accepted [Production deployment](https://struct-lab-playground.vercel.app), `5gNpmHWmK`, uses
+`f3c4ea8cd0f2c629ba22a911f4bc13de6cff3098` and was Ready at the operator's last verification. The PR #5
+repository baseline, `5fe51b28422b72d9bd00d402f368d246ebd39cab`, differs only in documentation and is not
+the accepted deployed SHA. **Controlled deployment — SUCCESSFUL. Live functional acceptance — QUALIFIED PASS.
+Final production release — NOT AUTHORIZED.**
+
+The operator intentionally retained the 21 last-confirmed demonstration records. See the
+[retention decision](p5-09-acceptance.md#retained-demonstration-data) before planning any data cleanup.
+
+For a future separately approved Production deployment and smoke check:
 
 1. Open `/` and confirm the canvas renders all five tabs.
 2. Run one operation per structure as a smoke test.
@@ -75,28 +84,26 @@ pnpm start
 
 ## Vercel Ignored Build Step verification (manual, do not change the setting)
 
-The project is configured to **only build pre-production**. Configuration alone does not prove a production
-build was actually skipped, so the operator verified the actual behavior after PR #3 and PR #4:
+**Observed 2026-11-30 before the controlled deployment (operator evidence):** the Ignored Build Step
+was set to **Only build pre-production**, and the Node.js Version Override displayed 24.x instead of
+26.x. Preview deployments succeeded. The automatic Production attempts for PR #3 (`59a8d38`, ID
+`DrKTnM6kF`) and PR #4 (`f3c4ea8`, ID `D1GE6aovp`) were both **Canceled**: "The deployment was
+canceled because the Ignored Build Step command is configured to skip this build." This satisfied the
+P5-08.8 Ignored Build Step closeout gate. The later controlled Production attempt (`5gNpmHWmK`) used
+the same PR #4 SHA and succeeded; it was Ready at the operator's last verification.
 
-1. Vercel → Project → **Deployments** → locate the deployment for the merge commit.
-2. Confirm the production deployment is marked **Canceled/Skipped** by the Ignored Build Step, and that no
-   production build ran for that commit.
-3. Confirm the corresponding pull-request **Preview** deployment still built normally.
-4. Record the commit SHA, deployment identifier and reason shown by Vercel in the external operator record.
-5. Do **not** modify the Ignored Build Step setting as part of this verification.
+For a future verification, proceed only with separate approval:
 
-**Observed 2026-11-30 (operator evidence):** preview deployments succeeded; the production deployments for PR #3
-(`59a8d38`, ID `DrKTnM6kF`) and PR #4 (`f3c4ea8`, ID `D1GE6aovp`) were both **Canceled**, with the reason "The
-deployment was canceled because the Ignored Build Step command is configured to skip this build." The Node.js
-Version Override displayed 24.x instead of 26.x. This satisfies the P5-08.8 Ignored Build Step closeout gate. It
-does **not** verify a deployed Vercel Node 24 runtime: the PR #3 and PR #4 production builds were canceled, so a
-successful deployment of the current baseline is not verified, although an earlier successful production
-deployment may exist. Deployed-runtime evidence remains a P5-09 gate. Re-run these steps if the setting or the
-deployment behavior changes.
+1. In **Vercel → Project → Deployments**, locate the specific automatic deployment attempt. Verify its
+   deployment ID, **Production** environment and Git SHA together.
+2. Record the outcome and reason shown for that attempt. **Canceled/Skipped** with the Ignored Build Step
+   reason establishes that this attempt was skipped; another attempt for the same SHA can succeed.
+3. Check the associated **Preview** separately and record its own ID, environment, SHA and outcome.
+4. Record the observations in the external operator record. Do **not** modify the Ignored Build Step setting.
 
 ## Rollback
 
-Preserve and identify the existing November 9 Ready deployment before controlled deployment. On incorrect commit/environment, build failure or serious integration/security regression, stop acceptance and request operator approval for rollback. If supported, use **Deployments → … → Instant Rollback** to restore the previous production target; verify assignment and preserve/restore the build-skip setting under the approved scope. Hosting rollback does not change Git or undo backend/data operations. No rollback or revert commit is authorized here; see the [interim rollback procedure](p5-09-acceptance.md#proposed-abort-and-rollback-procedure).
+Before any future approved deployment, identify and preserve the current Ready Production target. On incorrect commit/environment, build failure or serious integration/security regression, stop acceptance and request operator approval for rollback. If supported, use **Deployments → … → Instant Rollback** to restore the previous Production target; verify assignment and preserve or restore the build-skip setting within the approved scope. Hosting rollback does not change Git or undo backend/data operations. No rollback or revert commit is authorized by the closeout.
 
 ## Caching and rendering
 

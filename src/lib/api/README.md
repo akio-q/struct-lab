@@ -46,7 +46,8 @@ integer for a representable delay, or `"beyond-range"` for a valid delay too lar
 safely. A missing hint is not a zero instruction, and overflow is not truncated. Header or
 error-body read failure does not replace a known HTTP status. The adapter suppresses metadata
 from obsolete failures, including a superseded credential revision. React receives no wire value
-or delay. Deployed header emission and cross-origin browser exposure are **not verified**.
+or delay. Deployed header emission and browser readability of a present header are **not verified**;
+exposure configuration is separate.
 Public health has no such policy; registration `POST /students` remains single-shot per submission.
 
 Each invocation owns a private operation identity. Runtime invalidation, sanitized-state and caller
@@ -153,17 +154,20 @@ Unmatched transports and persistent-storage accesses fail closed. Existing actua
 remain separate evidence; synthetic tests do not demonstrate live Cognito/backend authorization.
 
 Admin-route integration and audit hardening are implemented; A-07's browser redirect
-comparison remains scenario-limited. Operator-observed live renewal and listing in P5-06
-have the [acceptance record's](../../../docs/p5-06-acceptance.md) qualifications;
-multiple-page live pagination and independent offline failure capture remain unverified.
-The [P5-08 record](../../../docs/p5-08-acceptance.md) scopes CR-1 to deterministic offline
-verification and A-05 to offline and guarded synthetic-browser verification. Actual BFCache is
-accepted only for six Chromium local synthetic scenarios; live challenge, remaining browser/CORS
-and deployed release gates remain separate. AWS remains Free Plan.
-Production release is not authorized.
+comparison remains scenario-limited. [P5-06](../../../docs/p5-06-acceptance.md) records qualified
+operator observations of listing and renewal from a local frontend. That checkpoint did not
+verify multiple live pages or independently capture offline failure traffic. The
+[P5-08 record](../../../docs/p5-08-acceptance.md) scopes CR-1 to deterministic offline verification
+and A-05 to offline and guarded synthetic-browser verification. Neither is waived.
+
+[P5-09 manual acceptance](../../../docs/p5-09-acceptance.md#live-functional-acceptance) confirms
+live multi-page pagination: 20 records on page one and 1 on page two. It adds no live wire-level
+cursor assertion or broader authorization coverage. P5-08's native Chromium BFCache and live
+password-challenge evidence retain their qualified scopes. AWS remains on the Free Plan;
+final production release is not authorized.
 
 Memory-only capability checks do not prevent active XSS or guarantee physical zeroization.
 Transport abort and authentication retirement cannot cancel every SDK/network operation or revoke
 issued JWTs. Existing browser and test-server guards are unchanged and are not universal egress
-sandboxes; see the current [P5-06 acceptance record](../../../docs/p5-06-acceptance.md)
+sandboxes; see the historical [P5-06 acceptance record](../../../docs/p5-06-acceptance.md)
 and historical [P5-05 acceptance record](../../../docs/p5-05-acceptance.md).

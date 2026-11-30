@@ -27,7 +27,7 @@ v1.0.0 is released. All five structures are complete.
 
 See the [roadmap](docs/roadmap.md) for the full plan and the [changelog](CHANGELOG.md) for release contents.
 
-Post-v1 integration: P5-06 protected student listing retains **qualified manual acceptance**. P5-07 navigation and security hardening is **complete** (2026-11-29): the minimatch advisory was remediated and the array reduced-motion hydration warning corrected with automated, independent, and operator-reported manual acceptance. [P5-07 acceptance](docs/p5-07-acceptance.md) records the evidence and limits; [P5-06 acceptance](docs/p5-06-acceptance.md) retains its qualified scope. P5-08 end-to-end verification is **complete with qualified acceptance**: the P5-08.4b cross-browser matrix and isolated local production smoke are complete with **qualified** acceptance (2026-11-30), P5-08.5 localhost CORS is complete with **qualified** acceptance of its verified localhost scope only, P5-08.6 live `NEW_PASSWORD_REQUIRED` is complete with **qualified** manual acceptance of the operator-executed scope, actual Chromium BFCache is accepted for six local synthetic scenarios only, and the W-03 re-login input finding remains open and deferred. [P5-08 acceptance](docs/p5-08-acceptance.md) records these. P5-08.7 final regression passed the 1298/1298 unit suite, static checks, both isolated builds, 8/8 production smoke and the W-01 registration regression; the initial development E2E was 94/95, then P5-08.7.1 corrected one navigation test's synchronization and the full suite passed 95/95, so P5-08.7 is complete. The local P5-08 implementation and regression work is complete; PR #4 merged with an actual Node 24 GitHub Actions run (24.22.3, Quality gate PASS) and the Vercel Ignored Build Step canceled the production builds for PR #3 and PR #4 (operator evidence), so P5-08 is **complete with qualified acceptance**. P5-09 frontend deployment is **in progress**. True gateway 5xx/429 CORS, deployed-origin CORS and deployed `Retry-After` exposure, the deployed Vercel Node 24 runtime, live multi-page pagination and other mandatory release gates remain open; production release is **not authorized**.
+Post-v1 integration adds public student registration, teacher sign-in, and a protected student listing with pagination. [P5-06](docs/p5-06-acceptance.md) retains qualified manual acceptance, [P5-07](docs/p5-07-acceptance.md) records completed navigation and security hardening, and [P5-08](docs/p5-08-acceptance.md) is complete with qualified end-to-end acceptance. The [P5-09 acceptance record](docs/p5-09-acceptance.md) tracks the controlled deployment, qualified live results, and open release gates. P5-09.7 passed independent documentation re-review, offline pre-commit checks, and local phase checkpoint verification. The operator accepted those results within their recorded scope; Git integration remains pending.
 
 ## Requirements
 
@@ -66,7 +66,7 @@ No environment variables are required for the playground. The public, non-secret
 
 ### Teacher sign-in
 
-Teacher sign-in is implemented at `/login` using browser-only Cognito SRP. The `NEW_PASSWORD_REQUIRED` challenge is supported in code but has not been live-verified. Sessions are memory-only: a reload clears authentication, and tokens are not written to persistent browser storage. P5-05 is **COMPLETE WITH APPROVED VERIFICATION DEFERRALS**; see its [historical acceptance record](docs/p5-05-acceptance.md). The P5-06 protected `/admin/students` listing and HTTP integration are implemented. On 2026-11-29 the operator reported successful local live teacher listing, natural expiry and manual renewal; live multi-page pagination and independently captured offline failure traffic remain unverified. CR-1 clock-rollback credential usability and A-05 retry policy are accepted only within their documented offline/guarded-synthetic scopes; they are not waived. Actual BFCache is accepted only for six Chromium local synthetic scenarios, and the W-03 re-login input finding remains open. Localhost CORS is verified within its qualified scope, and the live password challenge has qualified manual acceptance of the operator-executed scope only; Firefox/WebKit/deployed coverage, true gateway 5xx/429 and deployed-origin CORS, deployed `Retry-After` exposure and the unverified parts of the live challenge remain open. Production release is not authorized; see the authoritative [P5-08 acceptance](docs/p5-08-acceptance.md) and [P5-06 acceptance](docs/p5-06-acceptance.md) records. Automated tests use synthetic fixtures and do not contact AWS.
+Teacher sign-in at `/login` uses browser-only Cognito SRP. Sessions are memory-only per document: client navigation preserves the session, reload clears it, and local logout does not remotely revoke tokens. Cognito sign-in enables the protected `/admin/students` journey; the backend enforces access. The `NEW_PASSWORD_REQUIRED` challenge has [qualified manual acceptance](docs/p5-08-acceptance.md#p5-086--live-new_password_required-qualified-manual-acceptance) for the operator-executed scope. Earlier [qualified manual renewal evidence](docs/p5-06-acceptance.md) came from a local frontend using the live development backend. Actual deployed renewal and BFCache restoration remain unverified; CR-1 and A-05 are not waived. Automated tests use synthetic fixtures and do not contact AWS.
 
 ### Public student registration & health
 
@@ -76,7 +76,7 @@ Open `/register` directly; the playground header is unchanged. Registration need
 - A confirmed `201` displays the server’s receipt. Nothing is generated locally or silently reset.
 - Registrations are not idempotent. Uncertain outcomes (including timeout, network errors, `429`, `5xx`, and invalid responses) are never retried automatically. Values remain editable; another submission requires explicit acknowledgement of the duplicate risk. Ask your teacher to check the roster first.
 - **Check API status** performs one `getHealth()` / `GET /health` request per press. It never runs on mount, polls, or gates registration. A failed check is informational.
-- The current backend CORS allowlist includes only `http://localhost:3000`. Other deployment origins need separate operator approval; this task does not change AWS settings.
+- The operator-confirmed deployed CORS allowlist includes localhost and the approved Production origin. See [deployment verification limits](docs/p5-09-acceptance.md#remaining-verification-and-release-gates) for the observed HTTP 401 and unverified gateway errors.
 
 Automated tests do not contact AWS or Cognito. Vitest blocks unmocked fetches. Playwright starts its own server with a local API URL (overriding local env files), mocks API responses with `page.route()`, and automatically blocks/fails unexpected external or unmocked API requests across the entire suite. Stop any existing port-3000 server before `pnpm test:e2e`. Missing/invalid configuration is covered in unit tests; the E2E server uses one configured browser bundle. A health check against a live endpoint, or a real registration, requires separate operator approval.
 
@@ -157,19 +157,20 @@ Do not commit directly to `main`. Keep feature work on a personal branch and mer
 - [Collaboration conventions](docs/conventions.md)
 - [Contributing](docs/contributing.md)
 - [Deployment](docs/deployment.md)
+- [P5-09 acceptance and closeout](docs/p5-09-acceptance.md)
 - [P5-07 acceptance and P5-08 handoff](docs/p5-07-acceptance.md)
 - [Architecture decisions](docs/decisions.md)
 - [Agent instructions](AGENTS.md)
 
 ## Deployment
 
-The public playground works without AWS integration configuration. Functional registration requires the public API URL, and Cognito sign-in requires the corresponding public Cognito configuration in `.env.example`. P5-09.2 configuration and P5-09.3 configuration/read-only review are complete on operator evidence; Production-only integration settings, API CORS/exposure configuration and deployed Cognito device tracking are recorded in the [P5-09 INTERIM acceptance record](docs/p5-09-acceptance.md). Actual deployed behaviour remains unverified; controlled deployment and final production release are **not authorized**.
+[StructLab Production](https://struct-lab-playground.vercel.app) runs on Vercel Hobby with the existing AWS Free Plan integration. **Controlled deployment — SUCCESSFUL. Live functional acceptance — QUALIFIED PASS. Final production release — NOT AUTHORIZED.** The accepted Production deployment uses `f3c4ea8`; the newer repository baseline and post-PR #5 Preview are separate. The [P5-09 acceptance record](docs/p5-09-acceptance.md) records the deployed identity, operator-confirmed registration and listing, and remaining gates.
 
 - Framework preset: Next.js
 - Install command: `pnpm install --frozen-lockfile`
 - Build command: `pnpm build`
 - Node version: 24.x
 
-Future frontend deployments must use Node.js 24.x. The original runtime standardization changed no Vercel settings; the operator subsequently set the project to 24.x under separate approval. Actual Vercel build execution and applicable deployed runtime verification remain P5-09 tasks.
+The operator confirmed Node.js 24.x in the metadata of six deployed Vercel Functions. Direct build-time Node version evidence remains unverified.
 
 See [deployment](docs/deployment.md) for project setup, previews, rollback, and troubleshooting.
