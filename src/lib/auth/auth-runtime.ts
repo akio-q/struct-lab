@@ -636,6 +636,7 @@ class Runtime implements AuthRuntime {
       if (!this.#browser() || !this.#matches(identity)) return null
       this.#checkDeadlines()
       if (!this.#matches(identity) || this.#blocked || this.#flight) return null
+      if (this.#expiredIdentity === identity) return null
       const info = this.#info()
       if (!info) {
         this.#terminal(failure("invalid-session"))
@@ -666,8 +667,9 @@ class Runtime implements AuthRuntime {
       return result.kind === "failure" ? result : OBSOLETE
     if (result.kind !== "completed") return result
     // No captured token survives an await; a new operation/revision may already exist.
-    const info = this.#info()
     if (this.#flight || this.#blocked || !this.#identity) return OBSOLETE
+    if (this.#expiredIdentity === this.#identity) return OBSOLETE
+    const info = this.#info()
     if (!info || info.remaining <= AUTH_TIMING.safetySeconds) {
       const unavailable = failure("credential-unavailable")
       this.#terminal(unavailable)
@@ -692,7 +694,12 @@ class Runtime implements AuthRuntime {
       this.#terminal(result)
       return Promise.resolve(result)
     }
-    if (!this.#blocked && !this.#flight && info.remaining > AUTH_TIMING.safetySeconds)
+    if (
+      !this.#blocked &&
+      !this.#flight &&
+      this.#expiredIdentity !== this.#identity &&
+      info.remaining > AUTH_TIMING.safetySeconds
+    )
       return Promise.resolve({ kind: "credential", credential: this.#lease(this.#identity) })
     const operation = this.#refresh()
     return isOperation(operation)

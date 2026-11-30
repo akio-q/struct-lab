@@ -1,4 +1,6 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { hydrateRoot, type Root } from "react-dom/client"
+import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { RegistrationForm } from "@/components/students/registration-form"
 import { ApiError, invalidResponseError, networkError, timeoutError } from "@/lib/api/errors"
@@ -52,6 +54,40 @@ afterEach(() => {
 })
 
 describe("registration form submission", () => {
+  it("keeps server-rendered fields and submission disabled until hydration, then accepts input", async () => {
+    createStudentMock.mockResolvedValue(STUDENT)
+    const host = document.createElement("div")
+    host.innerHTML = renderToString(<RegistrationForm />)
+    document.body.append(host)
+    let root: Root | undefined
+    try {
+      const form = within(host)
+      expect(form.getByLabelText("Full name")).toBeDisabled()
+      expect(form.getByLabelText("Group")).toBeDisabled()
+      expect(form.getByRole("button", { name: "Register student" })).toBeDisabled()
+      expect(createStudentMock).not.toHaveBeenCalled()
+
+      await act(async () => {
+        root = hydrateRoot(host, <RegistrationForm />)
+      })
+      await waitFor(() => expect(form.getByLabelText("Full name")).toBeEnabled())
+      expect(form.getByLabelText("Group")).toBeEnabled()
+      expect(form.getByRole("button", { name: "Register student" })).toBeEnabled()
+      fireEvent.change(form.getByLabelText("Full name"), { target: { value: "  Ada Lovelace  " } })
+      fireEvent.change(form.getByLabelText("Group"), { target: { value: " CS-101 " } })
+      fireEvent.click(form.getByRole("button", { name: "Register student" }))
+      expect(await form.findByRole("heading", { name: "Registration confirmed" })).toBeVisible()
+      expect(createStudentMock).toHaveBeenCalledOnce()
+      expect(createStudentMock).toHaveBeenCalledWith(
+        { fullName: "Ada Lovelace", group: "CS-101" },
+        { signal: expect.any(AbortSignal) },
+      )
+    } finally {
+      await act(async () => root?.unmount())
+      host.remove()
+    }
+  })
+
   it("sends the trimmed payload once and renders the server receipt", async () => {
     createStudentMock.mockResolvedValue(STUDENT)
     render(<RegistrationForm />)

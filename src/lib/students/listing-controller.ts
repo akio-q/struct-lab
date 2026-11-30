@@ -24,6 +24,14 @@ export type StudentListingError = Extract<AuthenticatedStudentsResult, { kind: "
 type ViewData = {
   readonly rows: readonly StudentListingRow[]
   readonly hasMore: boolean
+  readonly retryPhase?:
+    | "waiting"
+    | "retry-ready"
+    | "exhausted-wait"
+    | "restart-ready"
+    | "extended-wait"
+    | "renewed-but-waiting"
+    | "explicit-initial-load-ready"
 }
 
 export type StudentListingSnapshot = ViewData &
@@ -77,6 +85,9 @@ interface ControllerDependencies {
   getRuntime(): ListingRuntime | null
   list: typeof listAuthenticatedStudents
   readPage: typeof readStudentsPageForPublication
+  monotonicNow(): number
+  random(): number
+  schedule(callback: () => void, delay: number): () => void
 }
 type Gate =
   | "usable"
@@ -86,10 +97,17 @@ type Gate =
   | "auth-required"
   | "auth-recovery-required"
 type PageRequest = { readonly mode: "initial" | "more"; readonly cursor?: string }
+type GetAction = "activate" | "loadInitial" | "loadMore" | "retry" | "restart" | "renewed"
+type Wait = { readonly started: number; readonly serverMs: number; readonly duration: number }
+const MAX_RETRIES = 3
+const MAX_LOCAL_MS = 8000
 type Operation = {
   readonly epoch: number
   readonly controller: AbortController
-} & ({ readonly kind: "listing"; readonly request: PageRequest } | { readonly kind: "recovery" })
+} & (
+  | { readonly kind: "listing"; readonly request: PageRequest; readonly action: GetAction }
+  | { readonly kind: "recovery" }
+)
 type Activation = { readonly document: Document }
 
 const EMPTY_ROWS: readonly StudentListingRow[] = Object.freeze([])
@@ -135,6 +153,7 @@ function sameView(a: StudentListingSnapshot, b: StudentListingSnapshot): boolean
     a.status === b.status &&
     a.rows === b.rows &&
     a.hasMore === b.hasMore &&
+    a.retryPhase === b.retryPhase &&
     (a.status !== "error" ||
       (b.status === "error" &&
         a.error.kind === b.error.kind &&
@@ -157,7 +176,10 @@ class ListingController implements StudentListingController {
   #loaded = false
   #rowSequence = 0
   #error: StudentListingError | null = null
-  #retryPage: PageRequest | null = null
+  #sequence: { page: PageRequest; used: number } | null = null
+  // Anonymous timing only. A renewable boundary can retain its server floor without its page.
+  #wait: Wait | null = null
+  #cancelWake: (() => void) | null = null
   #snapshot = IDLE
   #listeners = new Set<() => void>()
   #offInvalidation: (() => void) | null = null
@@ -167,38 +189,17 @@ class ListingController implements StudentListingController {
   constructor(dependencies: ControllerDependencies) {
     this.#deps = dependencies
     this.actions = Object.freeze({
-      loadInitial: () => {
-        if (this.#canRequest() && !this.#operation && !this.#loaded && !this.#error)
-          this.#beginGet(FIRST_PAGE)
-      },
-      loadMore: () => {
-        if (
-          this.#canRequest() &&
-          !this.#operation &&
-          this.#loaded &&
-          this.#cursor !== null &&
-          !this.#error
-        )
-          this.#beginGet(Object.freeze({ mode: "more", cursor: this.#cursor }))
-      },
-      retry: () => {
-        if (this.#canRequest() && !this.#operation && this.#error && this.#retryPage)
-          this.#beginGet(this.#retryPage)
-      },
-      restart: () => {
-        if (!this.#canRequest() || this.#operation?.kind === "recovery") return
-        const epoch = this.#clear(this.#gate)
-        if (this.#epoch === epoch && !this.#operation && this.#canRequest())
-          this.#beginGet(FIRST_PAGE)
-      },
+      loadInitial: () => this.#beginGet("loadInitial"),
+      loadMore: () => this.#beginGet("loadMore"),
+      retry: () => this.#beginGet("retry"),
+      restart: () => this.#beginGet("restart"),
       retryRenewal: () => this.#recover(),
       cancel: () => {
         if (!this.#active() || !this.#operation) return
         const operation = this.#operation
         ++this.#epoch
         this.#operation = null
-        this.#error = null
-        this.#retryPage = null
+        this.#settleDiscard()
         this.#publish()
         operation.controller.abort()
       },
@@ -245,7 +246,7 @@ class ListingController implements StudentListingController {
     // Coalesce Strict Mode's synchronous setup-cleanup-setup before any adapter invocation.
     // This is a one-shot activation trigger, NOT an effect driven by auth snapshot changes.
     void Promise.resolve().then(() => {
-      if (this.#activation === activation && this.#epoch === epoch) this.actions.loadInitial()
+      if (this.#activation === activation && this.#epoch === epoch) this.#beginGet("activate")
     })
     return () => {
       this.#deactivate(activation)
@@ -286,13 +287,15 @@ class ListingController implements StudentListingController {
       // work; the remainder of an older notification must not clear that work a second time.
       this.#lastProtectedDataInvalidationEpoch = protectedDataInvalidationEpoch
       this.#lastAuth = snapshot
-      this.#clear(gateFor(snapshot))
+      // A nested recovery listener may already have replaced the expired view with refreshing.
+      this.#clear(gateFor(snapshot), "renewable")
       return
     }
     if (snapshot === this.#lastAuth) return
     this.#lastAuth = snapshot
     const gate = gateFor(snapshot)
-    if (gate !== "usable" && gate !== "refreshing") this.#clear(gate)
+    if (gate !== "usable" && gate !== "refreshing")
+      this.#clear(gate, gate === "auth-recovery-required" ? "renewable" : "retire")
     else {
       this.#gate = gate
       this.#publish()
@@ -301,8 +304,9 @@ class ListingController implements StudentListingController {
 
   #canRequest(): boolean {
     if (!this.#active()) return false
+    const epoch = this.#epoch
     this.#syncAuth()
-    return this.#active() && this.#gate === "usable"
+    return this.#active() && this.#epoch === epoch && this.#gate === "usable"
   }
 
   #current(operation: Operation): boolean {
@@ -315,8 +319,8 @@ class ListingController implements StudentListingController {
   }
 
   /** Commit cleared state BEFORE notifying/aborting: reentrant observers see no protected data. */
-  #clear(gate: Gate): number {
-    const epoch = ++this.#epoch
+  #clear(gate: Gate, reason: "retire" | "renewable" | "rejected-page" = "retire"): void {
+    ++this.#epoch
     const operation = this.#operation
     this.#operation = null
     this.#gate = gate
@@ -324,10 +328,110 @@ class ListingController implements StudentListingController {
     this.#cursor = null
     this.#loaded = false
     this.#error = null
-    this.#retryPage = null
+    const wait = this.#wait
+    if (reason === "rejected-page" && this.#sequence) {
+      // A failed publication is not a commit. Drop the old page and cursor, not the charge.
+      this.#sequence = { page: FIRST_PAGE, used: this.#sequence.used }
+      this.#error = Object.freeze({ kind: "invalid-response", status: null })
+      this.#backoff(this.#sequence.used, wait ? this.#remaining(wait, wait.serverMs) : 0)
+    } else {
+      this.#sequence = null
+      this.#setWait(
+        reason === "renewable" && wait && this.#remaining(wait, wait.serverMs) > 0
+          ? { ...wait, duration: wait.serverMs }
+          : null,
+      )
+    }
     this.#publish()
     operation?.controller.abort()
-    return epoch
+  }
+
+  #remaining(wait: Wait, duration = wait.duration): number {
+    return Math.max(0, duration - (this.#deps.monotonicNow() - wait.started))
+  }
+
+  #setWait(wait: Wait | null): void {
+    this.#cancelWake?.()
+    this.#cancelWake = null
+    this.#wait = wait
+    if (!wait || !Number.isFinite(wait.duration)) return
+    const owner = this.#activation
+    const arm = () => {
+      const left = this.#remaining(wait)
+      if (left <= 0) return
+      const cancel = this.#deps.schedule(
+        () => {
+          if (
+            this.#cancelWake !== cancel ||
+            this.#wait !== wait ||
+            this.#activation !== owner ||
+            typeof window === "undefined" ||
+            owner?.document !== window.document
+          )
+            return
+          this.#cancelWake = null
+          arm() // Early delivery or a wait longer than one native timer.
+          this.#publish()
+        },
+        Math.min(2147483647, Math.ceil(left)),
+      )
+      this.#cancelWake = cancel
+    }
+    arm()
+  }
+
+  #phase(): ViewData["retryPhase"] {
+    const wait = this.#wait
+    if (!wait) return undefined
+    if (wait.duration === Infinity) return "extended-wait"
+    const waiting = this.#remaining(wait) > 0
+    if (!this.#sequence) return waiting ? "renewed-but-waiting" : "explicit-initial-load-ready"
+    if (this.#sequence.used === MAX_RETRIES) return waiting ? "exhausted-wait" : "restart-ready"
+    return waiting ? "waiting" : "retry-ready"
+  }
+
+  #acceptFailure(
+    request: PageRequest,
+    result: Extract<AuthenticatedStudentsResult, { kind: "failure" }>,
+  ): void {
+    this.#error = Object.freeze({ kind: result.error.kind, status: result.error.status })
+    if (!retryable(this.#error)) {
+      if (this.#sequence?.used === MAX_RETRIES) {
+        const wait = this.#wait
+        this.#backoff(MAX_RETRIES, wait ? this.#remaining(wait, wait.serverMs) : 0)
+      } else {
+        // Any preceding floor elapsed before this retry was admitted. Ordinary Refresh only.
+        this.#sequence = null
+        this.#setWait(null)
+      }
+      return
+    }
+    this.#sequence ??= { page: request, used: 0 }
+    const serverMs = result.retryAfterMs === "beyond-range" ? Infinity : (result.retryAfterMs ?? 0)
+    this.#backoff(this.#sequence.used, serverMs)
+  }
+
+  #backoff(used: number, serverMs: number): void {
+    const base = Math.min(MAX_LOCAL_MS, 1000 * 2 ** used)
+    const local =
+      used === MAX_RETRIES || serverMs === Infinity
+        ? MAX_LOCAL_MS
+        : Math.min(
+            MAX_LOCAL_MS,
+            base + Math.floor(this.#deps.random() * (1 + Math.floor(base / 4))),
+          )
+    this.#setWait({
+      started: this.#deps.monotonicNow(),
+      serverMs,
+      duration: Math.max(local, serverMs),
+    })
+  }
+
+  #settleDiscard(): void {
+    // A cancellation/obsolete result is not another failure or a successful page.
+    // Keep the already charged reservation and last accepted error, without drawing jitter.
+    if (this.#sequence?.used === MAX_RETRIES)
+      this.#setWait({ started: this.#deps.monotonicNow(), serverMs: 0, duration: MAX_LOCAL_MS })
   }
 
   #view(): StudentListingSnapshot {
@@ -341,9 +445,16 @@ class ListingController implements StudentListingController {
         ...data,
         status: this.#operation.request.mode === "initial" ? "loading-initial" : "loading-more",
       }
+    const retryPhase = this.#phase()
     if (this.#error)
-      return { ...data, status: "error", error: this.#error, retryable: this.#retryPage !== null }
-    if (!this.#loaded) return IDLE
+      return {
+        ...data,
+        status: "error",
+        error: this.#error,
+        retryable: retryPhase === "retry-ready",
+        ...(retryPhase && { retryPhase }),
+      }
+    if (!this.#loaded) return retryPhase ? { ...IDLE, retryPhase } : IDLE
     return {
       ...data,
       status: this.#rows.length ? "ready" : this.#cursor === null ? "empty" : "empty-more",
@@ -363,17 +474,61 @@ class ListingController implements StudentListingController {
     }
   }
 
-  #beginGet(request: PageRequest): void {
+  #beginGet(action: GetAction): void {
+    if (!this.#canRequest()) return
+    const previous = this.#operation
+    if (
+      previous &&
+      (action !== "restart" ||
+        previous.kind === "recovery" ||
+        previous.action === "restart" ||
+        this.#sequence)
+    )
+      return
+    const phase = this.#phase()
+    let request = FIRST_PAGE
+    switch (action) {
+      case "retry":
+        if (phase !== "retry-ready" || !this.#sequence) return
+        request = this.#sequence.page
+        ++this.#sequence.used
+        break
+      case "restart":
+        if (phase && phase !== "restart-ready") return
+        ++this.#epoch
+        this.#rows = EMPTY_ROWS
+        this.#cursor = null
+        this.#loaded = false
+        this.#sequence = null
+        this.#error = null
+        break
+      case "loadMore":
+        if (phase || this.#error || !this.#loaded || this.#cursor === null) return
+        request = Object.freeze({ mode: "more", cursor: this.#cursor })
+        break
+      default:
+        if (
+          this.#error ||
+          this.#loaded ||
+          (phase && (phase !== "explicit-initial-load-ready" || action === "activate"))
+        )
+          return
+    }
+    if (action !== "retry") this.#setWait(null)
+    else {
+      this.#cancelWake?.()
+      this.#cancelWake = null
+    }
     const operation: Operation = {
       kind: "listing",
+      action,
       request,
       epoch: this.#epoch,
       controller: new AbortController(),
     }
     this.#operation = operation
-    this.#error = null
-    this.#retryPage = null
     this.#publish()
+    previous?.controller.abort()
     if (this.#current(operation)) void this.#get(operation)
   }
 
@@ -396,13 +551,12 @@ class ListingController implements StudentListingController {
       try {
         page = this.#deps.readPage(result)
       } catch {
-        if (this.#current(operation)) this.#clear(this.#gate)
-        return
+        page = null
       }
       // The capability's point-of-use check can synchronously retire the runtime/controller.
       if (!this.#current(operation)) return
       if (!page) {
-        this.#clear(this.#gate)
+        this.#clear(this.#gate, "rejected-page")
         return
       }
       const rows =
@@ -425,6 +579,9 @@ class ListingController implements StudentListingController {
       this.#rows = rows
       this.#cursor = page.nextCursor
       this.#loaded = true
+      this.#sequence = null
+      this.#error = null
+      this.#setWait(null)
       this.#operation = null
       this.#publish()
     } else if (
@@ -432,13 +589,12 @@ class ListingController implements StudentListingController {
       result.kind === "auth-recovery-required" ||
       result.kind === "forbidden"
     ) {
-      this.#clear(result.kind)
+      this.#clear(result.kind, result.kind === "auth-recovery-required" ? "renewable" : "retire")
     } else {
       this.#operation = null
       if (result.kind === "failure" && result.error.kind !== "aborted") {
-        this.#error = Object.freeze({ kind: result.error.kind, status: result.error.status })
-        this.#retryPage = retryable(this.#error) ? operation.request : null
-      }
+        this.#acceptFailure(operation.request, result)
+      } else this.#settleDiscard()
       // Cancelled/obsolete/aborted results settle quietly; never resurrect a retired operation.
       this.#publish()
     }
@@ -471,8 +627,12 @@ class ListingController implements StudentListingController {
     if (!this.#current(operation)) return
     if (result?.kind === "completed" && this.#gate === "usable") {
       this.#operation = null
-      this.#beginGet(FIRST_PAGE)
-    } else this.#clear(this.#gate === "refreshing" ? "auth-recovery-required" : this.#gate)
+      this.#beginGet("renewed")
+      this.#publish() // Renewal can succeed while the anonymous server floor still blocks listing.
+    } else {
+      const gate = this.#gate === "refreshing" ? "auth-recovery-required" : this.#gate
+      this.#clear(gate, gate === "auth-recovery-required" ? "renewable" : "retire")
+    }
   }
 }
 
@@ -485,6 +645,12 @@ export function createStudentListingController(
       getRuntime: getBrowserAuthRuntime,
       list: listAuthenticatedStudents,
       readPage: readStudentsPageForPublication,
+      monotonicNow: () => performance.now(),
+      random: () => Math.random(),
+      schedule: (callback, delay) => {
+        const timer = setTimeout(callback, delay)
+        return () => clearTimeout(timer)
+      },
       ...dependencies,
     }),
   )

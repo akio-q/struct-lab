@@ -348,6 +348,136 @@ test("429 exposes a retryable busy message and a later retry succeeds", async ({
   api.assertComplete()
 })
 
+test("Retry-After holds Retry until the controller's wait elapses, then the retry succeeds", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await page.clock.install()
+  const api = await readyListing(page, baseURL!)
+  api.expect({ cursor: CURSOR_TWO, status: 429, retryAfter: "4", body: { error: "busy" } })
+  const next = [student(201)]
+  api.expect({ cursor: CURSOR_TWO, body: studentsPage(next, null) })
+  const wire = await signIn(page, context, baseURL!)
+  await viewStudents(page)
+  await page.getByRole("button", { name: "Load More", exact: true }).click()
+
+  // Server floor (4 s) dominates the local jitter: the phase is still `waiting`.
+  await expect(
+    page.getByText(/The service is busy\. Retry will become available after the required wait\./),
+  ).toBeVisible()
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0)
+  await expect(page.getByText(PAGE_ONE[0].fullName, { exact: true })).toBeVisible()
+  await expect(page.getByText("20 records loaded · Not a total student count")).toBeVisible()
+
+  const visible = (await page.locator("body").textContent()) ?? ""
+  expect(visible).not.toMatch(/Retry-After|retryAfterMs|beyond-range/)
+
+  await page.clock.fastForward(4_100)
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeEnabled()
+  await page.getByRole("button", { name: "Retry", exact: true }).click()
+
+  await expect(page.getByText(next[0].fullName, { exact: true })).toBeVisible()
+  await expect(page.getByText("21 records loaded · Not a total student count")).toBeVisible()
+  expect(api.requests.map((request) => request.cursor)).toEqual([null, CURSOR_TWO, CURSOR_TWO])
+  wire.assertComplete()
+  api.assertComplete()
+})
+
+test("an out-of-range Retry-After yields a fixed extended wait with no listing action", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const api = await readyListing(page, baseURL!)
+  api.expect({
+    cursor: CURSOR_TWO,
+    status: 503,
+    retryAfter: "999999999999999999999",
+    body: { error: "synthetic" },
+  })
+  const wire = await signIn(page, context, baseURL!)
+  await viewStudents(page)
+  await page.getByRole("button", { name: "Load More", exact: true }).click()
+
+  await expect(
+    page.getByText(/The service is temporarily unavailable\. The service requires a longer wait/),
+  ).toBeVisible()
+  await expect(page.getByText(/Contact the site administrator/)).toBeVisible()
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeDisabled()
+  await expect(page.getByText(PAGE_ONE[0].fullName, { exact: true })).toBeVisible()
+  await expect(page.getByText("20 records loaded · Not a total student count")).toBeVisible()
+
+  const visible = (await page.locator("body").textContent()) ?? ""
+  expect(visible).not.toMatch(/Retry-After|retryAfterMs|beyond-range|999999999999/)
+
+  await page.waitForTimeout(250)
+  expect(api.requests).toHaveLength(2)
+  wire.assertComplete()
+  api.assertComplete()
+})
+
+test("exhausted retries wait out the final floor, then Refresh restarts page one", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await page.clock.install()
+  const api = await mockAdminStudents(page, baseURL!)
+  for (let attempt = 0; attempt < 4; attempt += 1)
+    api.expect({ cursor: null, status: 503, body: { error: "synthetic" } })
+  const restarted = [student(211, { fullName: "Restarted Student" })]
+  api.expect({ cursor: null, body: studentsPage(restarted, null) })
+  const wire = await signIn(page, context, baseURL!)
+  await viewStudents(page)
+
+  // Failure 1: local floor 1000-1250 ms.
+  await expect(
+    page.getByText(/Retry will become available after the required wait\./),
+  ).toBeVisible()
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0)
+  await page.clock.fastForward(1_300)
+  await page.getByRole("button", { name: "Retry", exact: true }).click()
+
+  // Failure 2: local floor 2000-2500 ms.
+  await expect(
+    page.getByText(/Retry will become available after the required wait\./),
+  ).toBeVisible()
+  await page.clock.fastForward(2_600)
+  await page.getByRole("button", { name: "Retry", exact: true }).click()
+
+  // Failure 3: local floor 4000-5000 ms.
+  await expect(
+    page.getByText(/Retry will become available after the required wait\./),
+  ).toBeVisible()
+  await page.clock.fastForward(5_100)
+  await page.getByRole("button", { name: "Retry", exact: true }).click()
+
+  // Failure 4 is non-retryable: one final fixed wait before Refresh unlocks.
+  await expect(
+    page.getByText(
+      /Retry attempts are exhausted\. Refresh will become available after a final wait/,
+    ),
+  ).toBeVisible()
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0)
+  const refresh = page.getByRole("button", { name: "Refresh", exact: true })
+  await expect(refresh).toBeDisabled()
+
+  await page.clock.fastForward(8_100)
+  await expect(
+    page.getByText(/Retry attempts are exhausted\. Refresh to start again from the first page/),
+  ).toBeVisible()
+  await expect(refresh).toBeEnabled()
+  await refresh.click()
+
+  await expect(page.getByText(restarted[0].fullName, { exact: true })).toBeVisible()
+  await expect(page.getByText("1 records loaded · Not a total student count")).toBeVisible()
+  expect(api.requests.map((request) => request.cursor)).toEqual([null, null, null, null, null])
+  wire.assertComplete()
+  api.assertComplete()
+})
+
 test("403 suppresses records, count and pagination, never refreshes, and signs out to a fresh login", async ({
   page,
   context,

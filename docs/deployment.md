@@ -40,7 +40,7 @@ The public playground requires no AWS integration configuration. Registration re
 
 Production configuration in **Project → Settings → Environment Variables** for the relevant environments (Production, Preview, Development) remains P5-09 work, together with actual Vercel Node 24 runtime verification, production HTTPS origin/CORS approval, gateway error CORS, deployed Cognito device-tracking verification and final release acceptance. No Vercel or AWS settings are changed by this documentation checkpoint.
 
-Before any production release, P5-08 must also correct and verify CR-1 (clock-rollback credential usability), complete the approved A-05 Retry-After/backoff deferral, verify actual BFCache restoration and live `NEW_PASSWORD_REQUIRED` under its existing account-change approval rule, and address remaining browser/localhost error-CORS verification. Operator-reported P5-06 live listing and renewal do not close those gates or prove multiple-page live pagination. Updated Node 24 GitHub Actions execution and SDK migration ownership remain open; see [P5-06 acceptance](p5-06-acceptance.md).
+Before any production release, P5-08 must complete the remaining verification: CR-1 and A-05 are accepted only for their documented offline and guarded-synthetic scopes; actual Chromium BFCache is accepted for six local synthetic scenarios and does not cover Firefox, WebKit, deployed browsers or real devices; localhost CORS is verified within its qualified scope, but true gateway 5xx/429 CORS, deployed-origin CORS and deployed `Retry-After` exposure remain NOT VERIFIED and require a backend/API Gateway exposure-configuration review plus P5-09 deployed-origin approval; live `NEW_PASSWORD_REQUIRED` has qualified manual acceptance of the operator-executed scope only, with the exact operation sequence and several interaction details still unverified. P5-08.7 final regression passed the unit, static, build, production-smoke and W-01 checks; its initial development E2E was 94/95, then P5-08.7.1 established the cross-document root cause, applied the smallest test synchronization correction, and the full suite passed 95/95. The local P5-08 implementation and regression work is complete; overall P5-08 closeout remains pending PR merge plus actual Node 24 GitHub Actions execution and Vercel Ignored Build Step evidence. Operator-reported P5-06 live listing and renewal do not close those gates or prove multiple-page live pagination. Updated Node 24 GitHub Actions execution, the Vercel Ignored Build Step and SDK migration ownership remain open; see the [P5-08 acceptance record](p5-08-acceptance.md) and [P5-06 acceptance](p5-06-acceptance.md).
 
 ## Continuous integration and deployment
 
@@ -72,6 +72,20 @@ Playwright does not run on Vercel; the end-to-end suite remains a local phase-ch
 pnpm build
 pnpm start
 ```
+
+## Vercel Ignored Build Step verification (manual, do not change the setting)
+
+The operator reports the project is configured to **only build pre-production**. That configuration alone does
+not prove a production build was actually skipped. After the next merge to `main` (including PR #3):
+
+1. Open **Vercel → Project → Deployments** and locate the deployment for the merge commit.
+2. Confirm the production deployment is marked **Canceled/Skipped** by the Ignored Build Step, and that no
+   production build ran for that commit.
+3. Confirm the corresponding pull-request **Preview** deployment still built normally.
+4. Record the commit SHA, deployment identifier and reason shown by Vercel in the external operator record.
+5. Do **not** modify the Ignored Build Step setting as part of this verification.
+
+This remains a mandatory P5-08 closeout gate until the skipped production build is actually observed.
 
 ## Rollback
 

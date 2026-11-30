@@ -382,4 +382,218 @@ describe("listing UI errors, suppression, recovery and logout", () => {
     expect(screen.getByRole("heading", { name: "Access Denied" })).toHaveFocus()
     expect(screen.queryByRole("table")).not.toBeInTheDocument()
   })
+  it("recovers focus from the enclosing main when protected content disappears", () => {
+    ready()
+    render(
+      <main tabIndex={-1}>
+        <StudentListing />
+      </main>,
+    )
+    screen.getByRole("main").focus()
+    update({ status: "loading-more", rows: [ROW], hasMore: true })
+    expect(screen.getByRole("main")).toHaveFocus()
+    update({ status: "forbidden", rows: [], hasMore: false })
+    expect(screen.getByRole("heading", { name: "Access Denied" })).toHaveFocus()
+    expect(screen.queryByRole("table")).not.toBeInTheDocument()
+  })
+  it("does not steal focus from an unrelated control when protected content disappears", () => {
+    ready()
+    render(
+      <main>
+        <button type="button">Outside listing</button>
+        <StudentListing />
+      </main>,
+    )
+    screen.getByRole("button", { name: "Outside listing" }).focus()
+    update({ status: "forbidden", rows: [], hasMore: false })
+    expect(screen.getByRole("button", { name: "Outside listing" })).toHaveFocus()
+    expect(screen.queryByRole("table")).not.toBeInTheDocument()
+  })
+})
+
+describe("listing UI retry phases", () => {
+  const PROBLEM = { kind: "http", status: 503 } as const
+  const TRANSIENT = [
+    {
+      phase: "waiting",
+      retry: false,
+      refresh: false,
+      copy: /Retry will become available after the required wait/,
+    },
+    { phase: "retry-ready", retry: true, refresh: false, copy: /Retry is available for this page/ },
+    {
+      phase: "exhausted-wait",
+      retry: false,
+      refresh: false,
+      copy: /Retry attempts are exhausted.*final wait/,
+    },
+    {
+      phase: "restart-ready",
+      retry: false,
+      refresh: true,
+      copy: /Retry attempts are exhausted.*first page/,
+    },
+    {
+      phase: "extended-wait",
+      retry: false,
+      refresh: false,
+      copy: /Contact the site administrator/,
+    },
+  ] as const
+
+  it.each(TRANSIENT)(
+    "maps $phase to the controller's safe actions and copy",
+    ({ phase, retry, refresh, copy }) => {
+      boundary.snapshot = {
+        status: "error",
+        error: PROBLEM,
+        retryable: phase === "retry-ready",
+        retryPhase: phase,
+        rows: [ROW],
+        hasMore: true,
+      }
+      render(<StudentListing />)
+
+      // Accepted incremental rows survive the transient failure.
+      expect(screen.getByText(ROW.fullName)).toBeVisible()
+      expect(screen.getByText("1 records loaded · Not a total student count")).toBeVisible()
+      expect(screen.getByRole("status")).toHaveAttribute("aria-live", "polite")
+      expect(screen.getByRole("status")).toHaveTextContent(copy)
+      expect(screen.getByRole("button", { name: "Sign Out" })).toBeEnabled()
+      expect(screen.queryByRole("button", { name: "Load More" })).not.toBeInTheDocument()
+      expect(screen.queryByRole("button", { name: "Load Students" })).not.toBeInTheDocument()
+
+      const retryButton = screen.queryByRole("button", { name: "Retry" })
+      const refreshButton = screen.getByRole("button", { name: "Refresh" })
+      if (retry) {
+        expect(retryButton).toBeEnabled()
+        click("Retry")
+        expect(boundary.actions.retry).toHaveBeenCalledTimes(1)
+      } else expect(retryButton).not.toBeInTheDocument()
+      if (refresh) {
+        expect(refreshButton).toBeEnabled()
+        click("Refresh")
+        expect(boundary.actions.restart).toHaveBeenCalledTimes(1)
+      } else expect(refreshButton).toBeDisabled()
+
+      expect(boundary.actions.loadInitial).not.toHaveBeenCalled()
+      expect(boundary.actions.loadMore).not.toHaveBeenCalled()
+      expect(document.body).not.toHaveTextContent(/Retry-After|retryAfterMs|beyond-range/)
+    },
+  )
+
+  it("renewed-but-waiting keeps Load Students unavailable and shows safe guidance", () => {
+    boundary.snapshot = {
+      status: "idle",
+      rows: [],
+      hasMore: false,
+      retryPhase: "renewed-but-waiting",
+    }
+    render(<StudentListing />)
+    expect(screen.queryByRole("button", { name: "Load Students" })).not.toBeInTheDocument()
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /session was renewed.*Loading will become available after the required wait/,
+    )
+    expect(screen.getByRole("button", { name: "Sign Out" })).toBeEnabled()
+    for (const action of Object.values(boundary.actions)) expect(action).not.toHaveBeenCalled()
+  })
+
+  it("explicit-initial-load-ready offers Load Students only on explicit action", () => {
+    boundary.snapshot = {
+      status: "idle",
+      rows: [],
+      hasMore: false,
+      retryPhase: "explicit-initial-load-ready",
+    }
+    render(<StudentListing />)
+    expect(boundary.actions.loadInitial).not.toHaveBeenCalled()
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /Load the student listing when you’re ready/,
+    )
+    click("Load Students")
+    expect(boundary.actions.loadInitial).toHaveBeenCalledTimes(1)
+  })
+
+  it("idle extended-wait exposes fixed administrator guidance and no listing action", () => {
+    boundary.snapshot = { status: "idle", rows: [], hasMore: false, retryPhase: "extended-wait" }
+    render(<StudentListing />)
+    expect(screen.queryByRole("button", { name: "Load Students" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument()
+    expect(screen.getByRole("status")).toHaveTextContent(/Contact the site administrator/)
+    for (const action of Object.values(boundary.actions)) expect(action).not.toHaveBeenCalled()
+  })
+
+  it("does not dispatch when the controller moves from waiting to retry-ready", () => {
+    boundary.snapshot = {
+      status: "error",
+      error: PROBLEM,
+      retryable: false,
+      retryPhase: "waiting",
+      rows: [ROW],
+      hasMore: true,
+    }
+    render(<StudentListing />)
+    update({
+      status: "error",
+      error: PROBLEM,
+      retryable: true,
+      retryPhase: "retry-ready",
+      rows: [ROW],
+      hasMore: true,
+    })
+    for (const action of Object.values(boundary.actions)) expect(action).not.toHaveBeenCalled()
+    expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled()
+    expect(screen.getByText(ROW.fullName)).toBeVisible()
+  })
+
+  it("preserves nonretryable behavior when retryPhase is absent", () => {
+    boundary.snapshot = {
+      status: "error",
+      error: { kind: "validation", status: null },
+      retryable: false,
+      rows: [ROW],
+      hasMore: true,
+    }
+    render(<StudentListing />)
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled()
+    expect(screen.getByRole("status")).toHaveTextContent(/could not be loaded/)
+  })
+
+  it.each([
+    [{ kind: "http", status: 400 }, /listing could not be loaded/],
+    [{ kind: "invalid-response", status: null }, /response could not be read safely/],
+  ] as const)("F3: first retry stopping on %o offers ordinary recovery", (error, copy) => {
+    boundary.snapshot = {
+      status: "error",
+      error: PROBLEM,
+      retryable: true,
+      retryPhase: "retry-ready",
+      rows: [ROW],
+      hasMore: true,
+    }
+    render(<StudentListing />)
+    click("Retry")
+    update({ status: "error", error, retryable: false, rows: [ROW], hasMore: true })
+    expect(screen.getByRole("status")).toHaveTextContent(copy)
+    expect(screen.getByRole("status")).not.toHaveTextContent(/exhausted/i)
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument()
+    click("Refresh")
+    expect(boundary.actions.restart).toHaveBeenCalledTimes(1)
+  })
+
+  it("never renders transport metadata or invented wait values", () => {
+    boundary.snapshot = {
+      status: "error",
+      error: PROBLEM,
+      retryable: false,
+      retryPhase: "extended-wait",
+      rows: [ROW],
+      hasMore: true,
+    }
+    render(<StudentListing />)
+    const text = document.body.textContent ?? ""
+    for (const value of ["Retry-After", "retryAfterMs", "beyond-range", "5000", "8000"])
+      expect(text).not.toContain(value)
+  })
 })

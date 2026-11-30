@@ -321,6 +321,81 @@ describe("private authentication runtime", () => {
     expect(attempt.refresh).not.toHaveBeenCalled()
   })
 
+  describe("CR-1 observed expiry across wall-clock rollback", () => {
+    it("keeps an existing lease unusable without invalidating its identity twice", async () => {
+      const { h, attempt } = await authenticated()
+      const old = await credential(h.runtime)
+      expect(old.isCurrent()).toBe(true)
+      const initial = h.runtime.getProtectedDataInvalidationEpoch()
+      const observer = vi.fn()
+      h.runtime.subscribe(observer)
+
+      h.advance(900_000, false) // Point-of-use expiry before timer delivery.
+      expect(old.readAccessToken()).toBeNull()
+      const expired = h.runtime.getProtectedDataInvalidationEpoch()
+      expect(expired).not.toBe(initial)
+      expect(h.runtime.getSnapshot()).toMatchObject({
+        status: "expired",
+        reason: "access-expired",
+        recovery: "retry-refresh",
+      })
+      h.moveWall(-120_000)
+      expect(h.runtime.credentials.isCurrent(old.identity)).toBe(true)
+      expect.soft(old.isCurrent()).toBe(false)
+      expect.soft(old.readAccessToken() === null).toBe(true)
+      h.moveWall(120_000)
+      expect(old.isCurrent()).toBe(false)
+      expect(h.runtime.getProtectedDataInvalidationEpoch()).toBe(expired)
+      expect(observer).toHaveBeenCalledTimes(1)
+      expect(attempt.refresh).not.toHaveBeenCalled()
+    })
+
+    it("renews the latched revision once and permits a distinct expiry of its replacement", async () => {
+      const { h, attempt } = await authenticated()
+      const old = await credential(h.runtime)
+      h.advance(900_000) // Timer-observed expiry.
+      const expired = h.runtime.getProtectedDataInvalidationEpoch()
+      h.moveWall(-120_000)
+      const acquired = credential(h.runtime)
+      expect(attempt.refresh).toHaveBeenCalledTimes(1)
+      const joined = h.runtime.actions.retryRefresh()
+      expect(attempt.refresh).toHaveBeenCalledTimes(1)
+      attempt.renewals[0].resolve({ kind: "authenticated", session: attempt.own(h.session()) })
+
+      const replacement = await acquired
+      expect(await joined).toEqual({ kind: "completed" })
+      expect(replacement.identity).not.toBe(old.identity)
+      expect(replacement.isCurrent()).toBe(true)
+      expect(replacement.readAccessToken() !== null).toBe(true)
+      expect(old.isCurrent()).toBe(false)
+      expect(old.readAccessToken()).toBeNull()
+      expect(h.runtime.getProtectedDataInvalidationEpoch()).toBe(expired)
+      h.advance(900_000)
+      expect(replacement.isCurrent()).toBe(false)
+      expect(h.runtime.getProtectedDataInvalidationEpoch()).not.toBe(expired)
+    })
+
+    it("discards a refresh result if its replacement expired before the waiter resumed", async () => {
+      const { h, attempt } = await authenticated()
+      const old = await credential(h.runtime)
+      const pending = h.runtime.credentials.renewRejected(old.identity)
+      // Publication is synchronous; the awaiter consumes the result after these clock changes.
+      h.runtime.subscribe(() => {
+        if (h.runtime.getSnapshot().status !== "authenticated") return
+        h.advance(900_000)
+        h.moveWall(-120_000)
+      })
+      attempt.renewals[0].resolve({ kind: "authenticated", session: attempt.own(h.session()) })
+      expect((await pending).kind).toBe("obsolete")
+      expect(h.runtime.getSnapshot()).toMatchObject({
+        status: "expired",
+        recovery: "retry-refresh",
+      })
+      expect(attempt.refresh).toHaveBeenCalledTimes(1)
+      expect(attempt.dispose).not.toHaveBeenCalled()
+    })
+  })
+
   it.each([60, 59, 0, -10])("renews on demand at %s seconds remaining", async (remaining) => {
     const { h, attempt } = await authenticated()
     h.advance((900 - remaining) * 1000)

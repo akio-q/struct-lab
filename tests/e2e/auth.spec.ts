@@ -282,6 +282,12 @@ test("real full-document departure retires authentication before returning", asy
     // Deliberately exercise a full document departure, not Next.js client routing.
     location.assign(new URL("/?departure=1", location.origin).href)
   })
+  // The departure commits a new document asynchronously. Querying destination
+  // content while the document swap is in flight can transiently resolve nodes
+  // from both documents and trip strict mode, so wait for the intended
+  // destination URL and its load state before asserting on the new document.
+  await page.waitForURL((url) => url.pathname === "/" && url.searchParams.get("departure") === "1")
+  await page.waitForLoadState("load")
   await expect(page.getByTestId("array-canvas")).toBeVisible()
   await page.goBack()
   await expect(page.getByLabel("Password", { exact: true })).toHaveValue("")

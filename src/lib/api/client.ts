@@ -1,9 +1,11 @@
 import { getApiConfig } from "@/lib/config"
 import {
   type ApiError,
+  type RetryAfterMs,
   abortedError,
   httpError,
   invalidResponseError,
+  isTransientHttpStatus,
   networkError,
   timeoutError,
 } from "@/lib/api/errors"
@@ -68,8 +70,15 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions): P
     }
 
     if (response.status !== options.expectedStatus) {
+      const retryAfterMs =
+        method === "GET" &&
+        path === "/admin/students" &&
+        options.accessToken !== undefined &&
+        isTransientHttpStatus(response.status)
+          ? readRetryAfter(response, Date.now())
+          : undefined
       const errorText = await readTextSafely(response)
-      throw httpError(response.status, readServerMessage(errorText))
+      throw httpError(response.status, readServerMessage(errorText), retryAfterMs)
     }
 
     let text: string
@@ -85,6 +94,82 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions): P
     clearTimeout(timeoutId)
     callerSignal?.removeEventListener("abort", handleCallerAbort)
   }
+}
+
+const MAX_DELAY_SECONDS = String(Math.floor(Number.MAX_SAFE_INTEGER / 1000))
+const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")
+const DAYS = "Sunday Monday Tuesday Wednesday Thursday Friday Saturday".split(" ")
+
+/** Parse the three HTTP-date wire grammars in UTC; never let Date silently roll an invalid day. */
+function httpDateMs(value: string, receivedAt: number): number | undefined {
+  const imf = /^([A-Z][a-z]{2}), (\d{2}) ([A-Z][a-z]{2}) (\d{4}) (\d{2}:\d{2}:\d{2}) GMT$/.exec(
+    value,
+  )
+  const rfc850 = /^([A-Z][a-z]+), (\d{2})-([A-Z][a-z]{2})-(\d{2}) (\d{2}:\d{2}:\d{2}) GMT$/.exec(
+    value,
+  )
+  const asctime = /^([A-Z][a-z]{2}) ([A-Z][a-z]{2}) ( \d|\d{2}) (\d{2}:\d{2}:\d{2}) (\d{4})$/.exec(
+    value,
+  )
+  const parts =
+    imf ??
+    rfc850 ??
+    (asctime && [asctime[0], asctime[1], asctime[3], asctime[2], asctime[5], asctime[4]])
+  if (!parts) return undefined
+  const [, weekday, dayText, monthText, yearText, time] = parts
+  const month = MONTHS.indexOf(monthText)
+  const day = Number(dayText)
+  const [hour, minute, second] = time.split(":").map(Number)
+  if (month < 0 || hour > 23 || minute > 59 || second > 60) return undefined
+
+  let year = Number(yearText)
+  const date = new Date(0)
+  date.setUTCHours(hour, minute, Math.min(second, 59))
+  if (rfc850) {
+    // Select the most recent matching year no more than 50 years in the future.
+    const cutoff = new Date(receivedAt)
+    cutoff.setUTCFullYear(cutoff.getUTCFullYear() + 50)
+    year += Math.floor(cutoff.getUTCFullYear() / 100) * 100
+    date.setUTCFullYear(year, month, day)
+    if (date.getTime() + (second === 60 ? 1000 : 0) > cutoff.getTime()) year -= 100
+  }
+  date.setUTCFullYear(year, month, day)
+  const expectedWeekday = DAYS[date.getUTCDay()]
+  if (
+    date.getUTCDate() !== day ||
+    weekday !== (rfc850 ? expectedWeekday : expectedWeekday.slice(0, 3))
+  )
+    return undefined
+  if (second === 60) {
+    // HTTP permits a UTC leap second at month end; JS represents it at the next boundary.
+    if (hour !== 23 || minute !== 59 || new Date(date.getTime() + 1000).getUTCDate() !== 1)
+      return undefined
+    return date.getTime() + 1000
+  }
+  return date.getTime()
+}
+
+function readRetryAfter(response: Response, receivedAt: number): RetryAfterMs | undefined {
+  let value: string | null
+  try {
+    value = response.headers.get("Retry-After")
+  } catch {
+    return undefined // An unreadable header must not hide a known HTTP status.
+  }
+  if (!value) return undefined
+  if (/^\d+$/.test(value)) {
+    const seconds = value.replace(/^0+/, "")
+    if (
+      seconds.length > MAX_DELAY_SECONDS.length ||
+      (seconds.length === MAX_DELAY_SECONDS.length && seconds > MAX_DELAY_SECONDS)
+    )
+      return "beyond-range"
+    return Number(seconds) * 1000
+  }
+  const date = httpDateMs(value, receivedAt)
+  if (date === undefined) return undefined
+  const delay = Math.max(0, date - receivedAt)
+  return Number.isSafeInteger(delay) ? delay : "beyond-range"
 }
 
 function buildApiUrl(baseUrl: string, path: string, query?: URLSearchParams): string {

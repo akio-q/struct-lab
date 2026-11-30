@@ -242,6 +242,61 @@ describe("authenticated listing with real runtime: bounded replay", () => {
   })
 })
 
+describe("A-05 private retry metadata", () => {
+  function transient(status: number, hint: string) {
+    return new Response("private gateway text", { status, headers: { "Retry-After": hint } })
+  }
+
+  it.each([
+    [429, "0005", 5000],
+    [500, "0", 0],
+    [599, "9007199254741", "beyond-range"],
+  ] as const)(
+    "projects only the normalized sibling field for current HTTP %i",
+    async (status, raw, expected) => {
+      const { list, attempt } = await authenticated()
+      wire.enqueue(transient(status, raw))
+      expect(await list()).toStrictEqual({
+        kind: "failure",
+        error: { kind: "http", status },
+        retryAfterMs: expected,
+      })
+      expect(wire.fetch).toHaveBeenCalledTimes(1)
+      expect(attempt.refresh).not.toHaveBeenCalled()
+    },
+  )
+
+  it("forwards the replay's hint without starting another refresh or GET", async () => {
+    const { list, renew, attempt } = await authenticated()
+    wire.reply({}, 401)
+    wire.enqueue(transient(503, "9"))
+    const pending = list()
+    await flush()
+    renew()
+    expect(await pending).toStrictEqual({
+      kind: "failure",
+      error: { kind: "http", status: 503 },
+      retryAfterMs: 9000,
+    })
+    expect(attempt.refresh).toHaveBeenCalledTimes(1)
+    expect(wire.fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it("drops a delayed throttling hint from a superseded revision", async () => {
+    const { list, h, renew } = await authenticated()
+    const delayed = controlledPromise<Response>()
+    wire.enqueue(delayed.promise)
+    const pending = list()
+    await flush()
+    const newer = h.runtime.credentials.renewRejected((await acquire(h.runtime)).identity)
+    renew()
+    await newer
+    delayed.resolve(transient(429, "120"))
+    expect(await pending).toStrictEqual({ kind: "obsolete" })
+    expect(wire.fetch).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe("authenticated listing with real runtime: forbidden and excluded triggers", () => {
   it("preserves its own current forbidden outcome through synchronous lifecycle invalidation", async () => {
     const { list, h, attempt } = await authenticated()
