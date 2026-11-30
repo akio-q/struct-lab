@@ -17,6 +17,10 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     ...devices["Desktop Chrome"],
+    // The default headless shell disables BFCache for the embedder delegate
+    // (`BackForwardCacheDisabledForDelegate`). The full Chromium binary supports
+    // native restoration in both headed and new-headless modes.
+    channel: "chromium",
     baseURL,
     serviceWorkers: "block",
     trace: "off",
