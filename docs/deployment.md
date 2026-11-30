@@ -4,7 +4,7 @@ StructLab is a Next.js App Router application with a public playground, registra
 
 ## Target
 
-Vercel is the reference host. The repository contains no `vercel.json`. The defaults below describe the frontend build; production integration environment setup and acceptance remain P5-09 work. P5-06 protected listing retains qualified local manual acceptance; P5-07 minimatch/hydration hardening has completed local acceptance, **not** production or deployment approval. The [P5-07 acceptance record](p5-07-acceptance.md) tracks the current handoff and gates; the [P5-06 record](p5-06-acceptance.md) preserves qualified listing acceptance and the [P5-05 record](p5-05-acceptance.md) preserves the earlier authentication checkpoint.
+Vercel is the reference host. The repository contains no `vercel.json`. The defaults below describe the frontend build; saved production integration configuration is complete on operator evidence, while deployed acceptance remains P5-09 work. P5-06 protected listing retains qualified manual acceptance; P5-07 minimatch/hydration hardening has completed local acceptance, **not** production or deployment approval; P5-08 end-to-end verification is **complete with qualified acceptance**. The [P5-09 INTERIM acceptance record](p5-09-acceptance.md) tracks current evidence and gates; the [P5-08 record](p5-08-acceptance.md) preserves the preceding handoff, the [P5-06 record](p5-06-acceptance.md) preserves qualified listing acceptance, the [P5-05 record](p5-05-acceptance.md) preserves the earlier authentication checkpoint, and the [P5-07 record](p5-07-acceptance.md) preserves the hardening closeout.
 
 | Setting         | Value                               |
 | --------------- | ----------------------------------- |
@@ -38,9 +38,9 @@ Vercel creates a production deployment from `main` and a preview deployment for 
 
 The public playground requires no AWS integration configuration. Registration requires `NEXT_PUBLIC_API_BASE_URL`; teacher sign-in requires `NEXT_PUBLIC_COGNITO_REGION`, `NEXT_PUBLIC_COGNITO_USER_POOL_ID` and `NEXT_PUBLIC_COGNITO_CLIENT_ID`. These are public build-time values, not secrets; never supply a client secret. For local overrides, copy `.env.example` to `.env.local`; that file is gitignored and must not be committed.
 
-Production configuration in **Project → Settings → Environment Variables** for the relevant environments (Production, Preview, Development) remains P5-09 work, together with actual Vercel Node 24 runtime verification, production HTTPS origin/CORS approval, gateway error CORS, deployed Cognito device-tracking verification and final release acceptance. No Vercel or AWS settings are changed by this documentation checkpoint.
+**2026-11-30 update:** P5-09.2 saved Vercel configuration and P5-09.3 AWS/Cognito configuration plus the accepted backend review are complete within their configuration/read-only scopes. The four integration variables are configured for **Production only**, not Preview or Development. Production origin/domain approval, deployed API CORS/exposure configuration and the ADR-009 device-tracking configuration gate have operator evidence. Actual inlining, Node 24 execution, response CORS, `Retry-After` emission/readability and final deployed acceptance remain open. Detailed evidence and the mandatory gate matrix are centralized in the [P5-09 INTERIM acceptance record](p5-09-acceptance.md). No Vercel or AWS settings are changed by this documentation checkpoint.
 
-Before any production release, P5-08 must complete the remaining verification: CR-1 and A-05 are accepted only for their documented offline and guarded-synthetic scopes; actual Chromium BFCache is accepted for six local synthetic scenarios and does not cover Firefox, WebKit, deployed browsers or real devices; localhost CORS is verified within its qualified scope, but true gateway 5xx/429 CORS, deployed-origin CORS and deployed `Retry-After` exposure remain NOT VERIFIED and require a backend/API Gateway exposure-configuration review plus P5-09 deployed-origin approval; live `NEW_PASSWORD_REQUIRED` has qualified manual acceptance of the operator-executed scope only, with the exact operation sequence and several interaction details still unverified. P5-08.7 final regression passed the unit, static, build, production-smoke and W-01 checks; its initial development E2E was 94/95, then P5-08.7.1 established the cross-document root cause, applied the smallest test synchronization correction, and the full suite passed 95/95. The local P5-08 implementation and regression work is complete; overall P5-08 closeout remains pending PR merge plus actual Node 24 GitHub Actions execution and Vercel Ignored Build Step evidence. Operator-reported P5-06 live listing and renewal do not close those gates or prove multiple-page live pagination. Updated Node 24 GitHub Actions execution, the Vercel Ignored Build Step and SDK migration ownership remain open; see the [P5-08 acceptance record](p5-08-acceptance.md) and [P5-06 acceptance](p5-06-acceptance.md).
+Before final production release, the mandatory deployed-response and acceptance gates in the [P5-09 matrix](p5-09-acceptance.md#interim-acceptance-and-remaining-gates) must close. Approved origin and exposure configuration plus the completed backend review do not verify actual production-origin CORS, gateway 429/5xx CORS or Retry-After emission/browser readability. P5-08 is **complete with qualified acceptance**; historical unit/build/browser/CI evidence, the initial 94/95 and later 95/95 navigation results, Chromium-only local synthetic BFCache scope and incomplete live-challenge details remain in the [P5-08 acceptance record](p5-08-acceptance.md). P5-06 listing/renewal observations do not prove live multi-page pagination. CR-1/A-05 remain **NOT WAIVED**, W-03 **OPEN / DEFERRED**, SDK migration ownership open, and Vercel Node 24 execution/applicable runtime unverified. **Production release is NOT AUTHORIZED.**
 
 ## Continuous integration and deployment
 
@@ -59,7 +59,7 @@ Preview deployments run against the same code as the branch, so they are the fas
 
 ## Production deployment
 
-Merging to `main` triggers a production deployment. After it finishes:
+Merging to `main` normally triggers a production deployment. **As of 2026-11-30 the Vercel Ignored Build Step remains Only build pre-production**; PR #3/#4 production builds were canceled. The earlier November 9 production deployment remains Ready. The proposed candidate is `f3c4ea8cd0f2c629ba22a911f4bc13de6cff3098`, verified to contain accepted P5-08 implementation; later branch changes are documentation-only. Evaluate an exact-SHA fresh Production deployment first, then a fresh rebuild of the canceled candidate entry if supported; a temporary Ignored Build Step change is a last-resort proposal, not a requirement or approval. Mechanism availability is unverified. See the [controlled deployment and rollback proposal](p5-09-acceptance.md#controlled-deployment-proposal--approval-required). Production domain assignment makes the candidate public even before formal release acceptance. **Controlled deployment and final production release are NOT AUTHORIZED.** After a separately approved real production deployment finishes:
 
 1. Open `/` and confirm the canvas renders all five tabs.
 2. Run one operation per structure as a smoke test.
@@ -75,21 +75,28 @@ pnpm start
 
 ## Vercel Ignored Build Step verification (manual, do not change the setting)
 
-The operator reports the project is configured to **only build pre-production**. That configuration alone does
-not prove a production build was actually skipped. After the next merge to `main` (including PR #3):
+The project is configured to **only build pre-production**. Configuration alone does not prove a production
+build was actually skipped, so the operator verified the actual behavior after PR #3 and PR #4:
 
-1. Open **Vercel → Project → Deployments** and locate the deployment for the merge commit.
+1. Vercel → Project → **Deployments** → locate the deployment for the merge commit.
 2. Confirm the production deployment is marked **Canceled/Skipped** by the Ignored Build Step, and that no
    production build ran for that commit.
 3. Confirm the corresponding pull-request **Preview** deployment still built normally.
 4. Record the commit SHA, deployment identifier and reason shown by Vercel in the external operator record.
 5. Do **not** modify the Ignored Build Step setting as part of this verification.
 
-This remains a mandatory P5-08 closeout gate until the skipped production build is actually observed.
+**Observed 2026-11-30 (operator evidence):** preview deployments succeeded; the production deployments for PR #3
+(`59a8d38`, ID `DrKTnM6kF`) and PR #4 (`f3c4ea8`, ID `D1GE6aovp`) were both **Canceled**, with the reason "The
+deployment was canceled because the Ignored Build Step command is configured to skip this build." The Node.js
+Version Override displayed 24.x instead of 26.x. This satisfies the P5-08.8 Ignored Build Step closeout gate. It
+does **not** verify a deployed Vercel Node 24 runtime: the PR #3 and PR #4 production builds were canceled, so a
+successful deployment of the current baseline is not verified, although an earlier successful production
+deployment may exist. Deployed-runtime evidence remains a P5-09 gate. Re-run these steps if the setting or the
+deployment behavior changes.
 
 ## Rollback
 
-Use **Deployments → … → Instant Rollback** to point production at a previous successful deployment. Rollback is a hosting action only; it does not change `main`. Follow up with a revert commit on `main` so the repository and the deployed code agree.
+Preserve and identify the existing November 9 Ready deployment before controlled deployment. On incorrect commit/environment, build failure or serious integration/security regression, stop acceptance and request operator approval for rollback. If supported, use **Deployments → … → Instant Rollback** to restore the previous production target; verify assignment and preserve/restore the build-skip setting under the approved scope. Hosting rollback does not change Git or undo backend/data operations. No rollback or revert commit is authorized here; see the [interim rollback procedure](p5-09-acceptance.md#proposed-abort-and-rollback-procedure).
 
 ## Caching and rendering
 

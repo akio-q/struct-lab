@@ -1,18 +1,20 @@
-# P5-08 — End-to-end verification: interim acceptance
+# P5-08 — End-to-end verification: acceptance record
 
-**2026-11-30 · P5-08.8.1 · IN PROGRESS. Production release is NOT AUTHORIZED.**
+**2026-11-30 · P5-08.8 post-merge closeout · COMPLETE WITH QUALIFIED ACCEPTANCE. P5-09 IN PROGRESS. Production
+release is NOT AUTHORIZED.**
 
-This checkpoint records the scoped CR-1/A-05 acceptance, the P5-08.4b cross-browser verification and local
+This record covers the scoped CR-1/A-05 acceptance, the P5-08.4b cross-browser verification and local
 production smoke, the P5-08.5 localhost CORS verification, the P5-08.6 live `NEW_PASSWORD_REQUIRED` manual
-acceptance, the P5-08.7 final regression run and its P5-08.7.1 navigation-test hardening, the P5-08.8.1
-documentation closeout and PR preparation, the W-03 deferral, and the remaining P5-08/P5-09 gates. P5-08.4b is
-**complete with QUALIFIED acceptance**; P5-08.5 is **complete with QUALIFIED acceptance** of its explicitly
-verified localhost scope only; P5-08.6 is **complete with QUALIFIED manual acceptance** of the operator-executed
-scope only; P5-08.7 is **COMPLETE** after P5-08.7.1 hardened the one navigation-timing test and the full
-development E2E then passed 95/95. The local P5-08 implementation and regression work (P5-08.1–P5-08.7.1) is
-**complete**; overall P5-08 closeout remains **PENDING** until the pull request is merged and actual Node 24
-GitHub Actions execution and the Vercel Ignored Build Step are verified. P5-08 itself remains **IN PROGRESS**.
-Neither CR-1 nor A-05 is waived. The [P5-06 qualified manual acceptance](p5-06-acceptance.md) and [P5-07
+acceptance, the P5-08.7 final regression run and its P5-08.7.1 navigation-test hardening, the P5-08.8
+documentation closeout and PR preparation, and the post-merge closeout. P5-08.4b is **complete with QUALIFIED
+acceptance**; P5-08.5 is **complete with QUALIFIED acceptance** of its explicitly verified localhost scope only;
+P5-08.6 is **complete with QUALIFIED manual acceptance** of the operator-executed scope only; P5-08.7 is
+**COMPLETE** after P5-08.7.1 hardened the one navigation-timing test and the full development E2E then passed
+95/95. The local P5-08 implementation and regression work (P5-08.1–P5-08.7.1) is **complete**, and the P5-08.8
+post-merge closeout gates are **SATISFIED** on the operator-supplied evidence (PR #4 merged; actual Node 24
+GitHub Actions run; Vercel Ignored Build Step cancellation), so **P5-08 is COMPLETE WITH QUALIFIED ACCEPTANCE**.
+P5-09 (frontend deployment) is **IN PROGRESS**; the deployed runtime and remaining release gates are recorded
+below. Neither CR-1 nor A-05 is waived. The [P5-06 qualified manual acceptance](p5-06-acceptance.md) and [P5-07
 closeout](p5-07-acceptance.md) remain historical evidence; their limitations still apply.
 
 ## CR-1 — accepted for deterministic offline verification only
@@ -374,6 +376,10 @@ remains unavailable on this workstation and was not recreated.
 P5-08 implementation and regression work (P5-08.1–P5-08.7.1) is **complete**. Overall P5-08 closeout is
 **PENDING** on the mandatory gates below.
 
+> **Historical pre-merge record.** This P5-08.8.1 section is retained as written on 2026-11-30 before the PR was
+> opened. The later post-merge closeout below supersedes its "pending" status; the evidence, navigation finding
+> and limitations here are unchanged.
+
 ### Reconciled final regression evidence
 
 | Evidence                                    | Result                       | Notes                               |
@@ -410,7 +416,7 @@ Andrii's original BFCache JSON remains unavailable on this workstation. The live
 exist in the external operator conversation only. No evidence files were invented, and raw verification
 artifacts, credentials, user identifiers and environment files are not committed.
 
-### Mandatory gates still preventing overall P5-08 completion
+### Mandatory gates at the P5-08.8.1 checkpoint (satisfied 2026-11-30)
 
 - The `dev/valentyn` → `main` pull request must be opened and merged (P5-08.8).
 - **Actual Node 24 GitHub Actions execution** must be observed on that PR/merge; the workflow is configured for
@@ -418,30 +424,79 @@ artifacts, credentials, user identifiers and environment files are not committed
 - **Vercel Ignored Build Step** behaviour after PR #3 must be confirmed: the operator reports "only build
   pre-production", but that setting alone does not prove a production build was skipped.
 
-These are P5-08 closeout gates. They are distinct from the **P5-09** deployed-release gates (deployed Node 24
+These were the P5-08 closeout gates at the P5-08.8.1 checkpoint. **They were satisfied on 2026-11-30; see the
+post-merge closeout below.** They are distinct from the **P5-09** deployed-release gates (deployed Node 24
 runtime, approved production HTTPS origin/CORS, deployed device-tracking gate, deployed `Retry-After` emission
 and cross-origin exposure, backend/API Gateway exposure review, true gateway 5xx/429 CORS, deployed frontend
 origin, live multi-page pagination and final release verification). Neither CR-1 nor A-05 is waived; AWS remains
 on the Free Plan; **production release is NOT AUTHORIZED**.
 
+## P5-08.8 — post-merge closeout (2026-11-30)
+
+**Status:** **COMPLETE WITH QUALIFIED ACCEPTANCE.** The P5-08.8 post-merge closeout gates are **SATISFIED** on
+the operator-supplied evidence below. This is a dated reconciliation note; it supersedes the P5-08.8.1
+"pending" statuses without rewriting that pre-merge record. **P5-09 is IN PROGRESS. Production release is NOT
+AUTHORIZED.**
+
+### Git baseline (read-only verification)
+
+- Branch `dev/valentyn`; HEAD `f3c4ea8cd0f2c629ba22a911f4bc13de6cff3098` — the PR #4 merge commit
+  (`Merge pull request #4 from akio-q/dev/valentyn`).
+- Local `main`, local `dev/valentyn`, `origin/main` and `origin/dev/valentyn` are synchronized at `f3c4ea8`;
+  divergence `0` ahead / `0` behind; working tree clean.
+- Actual `origin/dev/andriy` remains at `8d9f90427c9a1c716b553ad4715c44d58e35d2dd`.
+- Merge parents `59a8d38` (main before merge) and `e1378b2` (PR head) corroborate the merge.
+
+### Operator-supplied post-merge evidence
+
+| Source | Observation                                                                                                                                                                                                                                                                                                                                                         |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GitHub | PR #4 merged into `main`; PR Quality gate PASS; `main` workflow #9 SUCCESS in 1m 36s; Node.js 24.22.3 at setup; CI unit 1298/1298 PASS.                                                                                                                                                                                                                             |
+| Vercel | Preview deployments succeeded. Production deployment after PR #3 (`59a8d38`, ID `DrKTnM6kF`) **Canceled**; production deployment after PR #4 (`f3c4ea8`, ID `D1GE6aovp`) **Canceled**. Both show "The deployment was canceled because the Ignored Build Step command is configured to skip this build." Node.js Version Override displayed as 24.x instead of 26.x. |
+
+These observations come from the external operator conversation; the screenshots are not in this repository and
+were not independently inspected here. The repository baseline above is independently verified read-only.
+
+### Evidence distinctions (do not conflate)
+
+1. **Actual Node 24 GitHub Actions execution:** VERIFIED by the supplied operator evidence (24.22.3).
+2. **Vercel Node 24 project/override configuration:** operator-observed (24.x vs 26.x default).
+3. **Actual deployed Vercel Node 24 runtime:** **NOT VERIFIED.**
+4. **Production deployment cancellation by Ignored Build Step:** VERIFIED by the supplied operator evidence.
+5. **Successful production deployment of `f3c4ea8`:** **NOT VERIFIED and not implied** — the production build
+   for that commit was canceled/skipped. This does **not** establish that no production deployment exists: an
+   earlier successful production deployment may exist. A successful deployment of the current baseline is simply
+   not verified.
+
+### Closeout gate outcomes
+
+- `dev/valentyn` → `main` pull request: **MERGED** (PR #4).
+- Actual Node 24 GitHub Actions execution: **PASS** (operator evidence; not re-executed locally).
+- Vercel Ignored Build Step skipping production: **PASS** (operator evidence for PR #3 and PR #4).
+- Local regression matrix, evidence manifests and navigation-test hardening: unchanged from P5-08.8.1.
+
+**P5-08 is therefore COMPLETE WITH QUALIFIED ACCEPTANCE.** The qualified scopes, W-03 deferral and CR-1/A-05
+scopes below still apply. The remaining deployed-release gates belong to P5-09 and are listed next.
+
 ## Outstanding verification and release gates
 
-| Gate                                                          | Status                                                                                                                                                                                                                                                                   |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Deployed `Retry-After` emission and browser header exposure   | NOT VERIFIED. Synthetic fixtures establish neither.                                                                                                                                                                                                                      |
-| Localhost CORS (documented origin)                            | QUALIFIED — P5-08.5 verified localhost origin, GET/POST preflight, Content-Type/Authorization, public 200, unauthenticated 401 and non-allowed-origin rejection. True gateway 5xx/429 CORS remain NOT VERIFIED.                                                          |
-| Deployed-origin, gateway 5xx/429 and Retry-After exposure     | NOT VERIFIED — requires backend/API Gateway exposure-configuration review and P5-09 deployed-origin approval. Absence of `Access-Control-Expose-Headers` observed locally is not proof of deployed behaviour.                                                            |
-| Actual BFCache restoration                                    | ACCEPTED FOR CHROMIUM LOCAL SYNTHETIC SCENARIOS ONLY (6/6, independent review GO). Firefox, WebKit, deployed browsers and real devices are NOT VERIFIED; the original JSON is unavailable on this workstation.                                                           |
-| Remaining browser matrix                                      | QUALIFIED. Targeted Firefox/WebKit development and production smoke accepted; no full parity, mobile, motion or BFCache claim.                                                                                                                                           |
-| Live `NEW_PASSWORD_REQUIRED`                                  | QUALIFIED — P5-08.6 operator-executed manual acceptance (2026-11-30) of the challenge screen, validation, completion, Signed In and sign-out. Operation sequence, pending-field clearing, focus, live Cancel and console remain unverified; see below.                   |
-| P5-08 local implementation and regression (P5-08.1–P5-08.7.1) | COMPLETE — implementation, qualified acceptances, final local regression and navigation-test hardening are recorded; see the P5-08.8 closeout section above.                                                                                                             |
-| Final offline regression (P5-08.7)                            | COMPLETE — 1298/1298 unit, lint/typecheck/format/diff, 8/8 production smoke and W-01 registration 1/1 passed; the initial 1-worker development E2E was 94/95, then P5-08.7.1 hardened the one navigation test (three targeted 1/1 runs) and the full suite passed 95/95. |
-| P5-08 closeout (P5-08.8)                                      | PENDING — requires PR merge plus actual Node 24 GitHub Actions execution and Vercel Ignored Build Step evidence. Not production authorization.                                                                                                                           |
-| Updated Node 24 CI                                            | OUTSTANDING — mandatory P5-08 closeout gate. The workflow configures Node 24 and pnpm 11.14.0, but an actual run has not been observed.                                                                                                                                  |
-| Vercel Ignored Build Step after PR #3                         | NOT VERIFIED — mandatory P5-08 closeout gate. Operator reports "only build pre-production"; a real production build skip has not been demonstrated.                                                                                                                      |
-| P5-09 deployed release gates                                  | Separate: deployed Node 24 runtime, approved production HTTPS origin/CORS, device tracking, environment and final release verification.                                                                                                                                  |
+| Gate                                                          | Status                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deployed `Retry-After` emission and browser header exposure   | NOT VERIFIED. Synthetic fixtures establish neither.                                                                                                                                                                                                                                                                                                                                                   |
+| Localhost CORS (documented origin)                            | QUALIFIED — P5-08.5 verified localhost origin, GET/POST preflight, Content-Type/Authorization, public 200, unauthenticated 401 and non-allowed-origin rejection. True gateway 5xx/429 CORS remain NOT VERIFIED.                                                                                                                                                                                       |
+| Deployed-origin, gateway 5xx/429 and Retry-After exposure     | NOT VERIFIED — deployed-origin CORS requires backend/API Gateway review and P5-09 origin approval; deployed `Retry-After` emission and its browser exposure are separate and both unverified. Absence of `Access-Control-Expose-Headers` locally is not proof of deployed behaviour.                                                                                                                  |
+| Actual BFCache restoration                                    | ACCEPTED FOR CHROMIUM LOCAL SYNTHETIC SCENARIOS ONLY (6/6, independent review GO). Firefox, WebKit, deployed browsers and real devices are NOT VERIFIED; the original JSON is unavailable on this workstation.                                                                                                                                                                                        |
+| Remaining browser matrix                                      | QUALIFIED. Targeted Firefox/WebKit development and production smoke accepted; no full parity, mobile, motion or BFCache claim.                                                                                                                                                                                                                                                                        |
+| Live `NEW_PASSWORD_REQUIRED`                                  | QUALIFIED — P5-08.6 operator-executed manual acceptance (2026-11-30) of the challenge screen, validation, completion, Signed In and sign-out. Operation sequence, pending-field clearing, focus, live Cancel and console remain unverified; see below.                                                                                                                                                |
+| P5-08 local implementation and regression (P5-08.1–P5-08.7.1) | COMPLETE — implementation, qualified acceptances, final local regression and navigation-test hardening are recorded; see the P5-08.8 closeout section above.                                                                                                                                                                                                                                          |
+| Final offline regression (P5-08.7)                            | COMPLETE — 1298/1298 unit, lint/typecheck/format/diff, 8/8 production smoke and W-01 registration 1/1 passed; the initial 1-worker development E2E was 94/95, then P5-08.7.1 hardened the one navigation test (three targeted 1/1 runs) and the full suite passed 95/95.                                                                                                                              |
+| P5-08 closeout (P5-08.8)                                      | **COMPLETE WITH QUALIFIED ACCEPTANCE** — PR #4 merged; Node 24 CI and Vercel Ignored Build Step verified on operator evidence (2026-11-30 post-merge closeout). Not production authorization.                                                                                                                                                                                                         |
+| Updated Node 24 CI                                            | **PASS** — operator-observed: Quality gate PASS, `main` workflow #9 SUCCESS (1m 36s), Node 24.22.3, unit 1298/1298. Not re-executed in this checkpoint.                                                                                                                                                                                                                                               |
+| Vercel Ignored Build Step after PR #3                         | **PASS** — operator-observed: production builds for PR #3 (`59a8d38`, `DrKTnM6kF`) and PR #4 (`f3c4ea8`, `D1GE6aovp`) canceled by the Ignored Build Step; previews succeeded.                                                                                                                                                                                                                         |
+| Deployed Vercel Node 24 runtime                               | **NOT VERIFIED** — Vercel override observed as 24.x, but the PR #3/#4 production builds were canceled, so a successful deployment of the current baseline is not verified (an earlier production deployment may exist). Build-time Node 24 is verified; whether a request-time Node runtime gate applies to an entirely static output must be evaluated against actual deployment artifacts in P5-09. |
+| P5-09 deployed release gates                                  | Separate: deployed Node 24 runtime, approved production HTTPS origin/CORS, device tracking, environment and final release verification.                                                                                                                                                                                                                                                               |
 
-P5-06 remains qualified: initial listing and renewal observations do not verify live multi-page pagination or independently captured offline failure traffic. Earlier network-guard, SDK lifecycle/migration and deployment limitations remain as recorded in the linked acceptance records and [deployment guide](deployment.md). AWS remains on the Free Plan. These scoped acceptances do not complete P5-08 or authorize production release; P5-08 closeout remains pending PR merge and actual Node 24 CI and Vercel Ignored Build Step evidence.
+P5-06 remains qualified: initial listing and renewal observations do not verify live multi-page pagination or independently captured offline failure traffic. Earlier network-guard, SDK lifecycle/migration and deployment limitations remain as recorded in the linked acceptance records and [deployment guide](deployment.md). AWS remains on the Free Plan. These scoped acceptances do not authorize production release. P5-08 is **complete with qualified acceptance**; the P5-09 deployment gates above remain open and **production release is NOT AUTHORIZED**.
 
 ## P5-08.6 — live `NEW_PASSWORD_REQUIRED` (qualified manual acceptance)
 
