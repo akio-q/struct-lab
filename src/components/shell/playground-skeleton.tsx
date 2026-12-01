@@ -6,10 +6,14 @@ export function PlaygroundSkeleton() {
         aria-hidden="true"
         className="sticky top-0 z-40 border-b border-border/70 bg-background/80 backdrop-blur-xl"
       >
-        <div className="mx-auto flex h-14 w-full max-w-[1440px] items-center gap-3 px-4 sm:gap-5 sm:px-6">
-          <div className="h-7 w-32 animate-pulse rounded-md bg-white/[0.06] motion-reduce:animate-none" />
-          <div className="h-8 w-44 animate-pulse rounded-xl bg-white/[0.04] motion-reduce:animate-none sm:w-64" />
-          <div className="ml-auto size-8 animate-pulse rounded-lg bg-white/[0.04] motion-reduce:animate-none" />
+        <div className="mx-auto grid min-h-14 w-full max-w-[1440px] grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 px-4 py-1.5 sm:px-6 md:flex md:gap-5 md:py-0">
+          <div className="h-7 w-24 animate-pulse rounded-md bg-white/[0.06] motion-reduce:animate-none" />
+          <div className="h-[42px] animate-pulse rounded-xl bg-white/[0.04] motion-reduce:animate-none md:w-64 pointer-coarse:h-[54px]" />
+          <div className="col-span-2 ml-auto flex items-center gap-2">
+            <div className="h-8 w-24 animate-pulse rounded-lg bg-white/[0.04] motion-reduce:animate-none max-md:h-11 pointer-coarse:h-11" />
+            <div className="h-8 w-32 animate-pulse rounded-lg bg-white/[0.06] motion-reduce:animate-none max-md:h-11 pointer-coarse:h-11" />
+            <div className="size-8 animate-pulse rounded-lg bg-white/[0.04] motion-reduce:animate-none pointer-coarse:size-11" />
+          </div>
         </div>
       </div>
       <div

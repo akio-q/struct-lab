@@ -37,3 +37,27 @@ test("mobile layout runs an operation with a fixed playback dock", async ({ page
   expect(playBox?.width ?? 0).toBeGreaterThanOrEqual(44)
   expect(playBox?.height ?? 0).toBeGreaterThanOrEqual(44)
 })
+
+test("account links fit a narrow touch viewport and open both existing pages", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await openPlayground(page)
+
+  const account = page.getByRole("navigation", { name: "Account" })
+  const register = account.getByRole("link", { name: "Register", exact: true })
+  const teacherLogin = account.getByRole("link", { name: "Teacher Login", exact: true })
+
+  for (const link of [register, teacherLogin]) {
+    await expect(link).toBeVisible()
+    await expect(link).toBeInViewport({ ratio: 1 })
+    const box = await link.boundingBox()
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(44)
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+
+  await register.tap()
+  await expect(page).toHaveURL("/register")
+  await page.goBack()
+  await teacherLogin.tap()
+  await expect(page).toHaveURL("/login")
+})

@@ -8,6 +8,7 @@ All notable changes to StructLab are documented here. This project uses [Semanti
 
 - Browser-only teacher Cognito SRP sign-in at `/login`, memory-only per-document sessions, local logout and `NEW_PASSWORD_REQUIRED` support.
 - P5-06 protected `/admin/students` listing, session-scoped pagination, authenticated adapter with bounded first-401 GET replay, and recovery/expiry invalidation. Implementation is complete; manual acceptance is qualified and production release is not authorized.
+- Added responsive Register and Teacher Login links to the Playground header.
 
 ### Fixed
 

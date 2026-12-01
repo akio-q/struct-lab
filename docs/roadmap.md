@@ -580,6 +580,19 @@ The historical release plan above remains unchanged. Current P5-07 completion an
 
 Earlier scoped evidence still applies: [P5-06 manual renewal](p5-06-acceptance.md#manual-live-acceptance--operator-report-2026-11-29) used a local frontend with the live development backend; [P5-08](p5-08-acceptance.md) records the qualified live password challenge and the Node 24 GitHub Actions run. None establishes deployed renewal or BFCache.
 
+### P5-10 — Authentication & Registration Navigation
+
+- **Implementation — COMPLETE:** the Playground header links to student registration (`/register`) and teacher sign-in (`/login`).
+- **Manual UI acceptance — PASS** (P5-10.2).
+- **Independent code review — PASS** (P5-10.3).
+- **Full local verification — PASS** (P5-10.3a).
+- **Production deployment — PENDING.**
+- **Live navigation acceptance — PENDING.**
+
+P5-10.3a ran on Node.js 24.13.1 and pnpm 11.14.0. Unit tests passed 1,299/1,299 across 64 files. The default Chromium suite passed 98/98 end-to-end tests, with zero failed, skipped, flaky, or retried tests. Lint, typecheck, formatting, both Git whitespace checks, and the local production build passed. The pnpm workspace warning was handled with process-scoped `pnpm_config_verify_deps_before_run=warn`; no dependencies were installed.
+
+The earlier registration-form unit-test failure remains an unresolved low-severity reliability observation. The failure did not recur in P5-10.3a, and its cause remains unknown.
+
 ## Original v1 deferred scope (historical)
 
 - User accounts

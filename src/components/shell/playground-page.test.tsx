@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import { PlaygroundPage } from "@/components/shell/playground-page"
 
@@ -16,6 +16,19 @@ describe("PlaygroundPage", () => {
     expect(screen.getByRole("tab", { name: "Deque" })).toHaveAttribute("aria-selected", "true")
     expect(document.getElementById("structure-panel-deque")).not.toHaveAttribute("aria-hidden")
     expect(document.getElementById("structure-panel-array")).toHaveAttribute("aria-hidden", "true")
+  })
+
+  it("shows named account links in the Playground header", () => {
+    render(<PlaygroundPage />)
+
+    const account = within(screen.getByRole("navigation", { name: "Account" }))
+    const register = account.getByRole("link", { name: "Register" })
+    const teacherLogin = account.getByRole("link", { name: "Teacher Login" })
+
+    expect(register).toBeVisible()
+    expect(register).toHaveAttribute("href", "/register")
+    expect(teacherLogin).toBeVisible()
+    expect(teacherLogin).toHaveAttribute("href", "/login")
   })
 
   it("makes the skip-link target focusable and names the main landmark", () => {
