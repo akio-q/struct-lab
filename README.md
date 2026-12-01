@@ -53,6 +53,8 @@ pnpm dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
+The Playground header in this revision includes **Register** (`/register`) and **Teacher Login** (`/login`). Both links have been verified locally and have not yet been deployed to Production.
+
 No environment variables are required for the playground. The public, non-secret configuration for the API integration is documented in `.env.example`:
 
 | Variable                           | Purpose                                |
@@ -70,7 +72,7 @@ Teacher sign-in at `/login` uses browser-only Cognito SRP. Sessions are memory-o
 
 ### Public student registration & health
 
-Open `/register` directly; the playground header is unchanged. Registration needs only `NEXT_PUBLIC_API_BASE_URL`, not Cognito configuration. Without a valid API URL, the page shows an unavailable state and sends nothing; the playground still works.
+Registration needs only `NEXT_PUBLIC_API_BASE_URL`, not Cognito configuration. Without a valid API URL, the page shows an unavailable state and sends nothing; the playground still works.
 
 - Name and group are trimmed and validated against the backend’s UTF-16 length and serialized UTF-8 byte limits. Only those two fields are sent.
 - A confirmed `201` displays the server’s receipt. Nothing is generated locally or silently reset.
