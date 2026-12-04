@@ -28,6 +28,20 @@ function cardValues(): string[] {
     })
 }
 
+const MUTATION_CONTROLS = ["Prepend", "Append", "Insert before", "Insert after", "Remove"] as const
+
+function expectMutationControlsDisabled() {
+  for (const name of MUTATION_CONTROLS) {
+    expect(screen.getByRole("button", { name })).toBeDisabled()
+  }
+}
+
+function expectMutationControlsEnabled() {
+  for (const name of MUTATION_CONTROLS) {
+    expect(screen.getByRole("button", { name })).toBeEnabled()
+  }
+}
+
 describe("LinkedListView", () => {
   it("renders the stage, operations, and inspector", () => {
     render(<LinkedListView />)
@@ -239,6 +253,69 @@ describe("LinkedListView", () => {
     expect(screen.queryByTestId("linked-list-integrity-warning")).not.toBeInTheDocument()
   })
 
+  it("blocks structural mutations while links are broken and restores them after repair", () => {
+    render(<LinkedListView />)
+
+    fireEvent.click(screen.getByRole("button", { name: "next pointer of 12 to 7" }))
+    fireEvent.click(screen.getByRole("button", { name: "Relink selected pointer to 24" }))
+    finishTrace()
+
+    expect(screen.getByTestId("linked-list-status")).toHaveTextContent("broken")
+    expectMutationControlsDisabled()
+
+    // Diagnostic traversal and pointer surgery stay available while broken.
+    expect(screen.getByRole("button", { name: "Traverse" })).toBeEnabled()
+    expect(screen.getByRole("button", { name: "Repair links" })).toBeEnabled()
+
+    fireEvent.click(screen.getByRole("button", { name: "Traverse" }))
+    finishTrace()
+
+    expect(
+      within(screen.getByRole("list")).getByText(/after visiting 2 of 3 nodes/),
+    ).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole("button", { name: "next pointer of 7 to 24" }))
+
+    expect(screen.getByRole("button", { name: "Relink selected pointer to 12" })).toBeEnabled()
+
+    fireEvent.click(screen.getByRole("button", { name: "Repair links" }))
+    finishTrace()
+
+    expect(screen.getByTestId("linked-list-status")).toHaveTextContent("linked")
+    expectMutationControlsEnabled()
+
+    fireEvent.change(screen.getByLabelText("Value"), { target: { value: "99" } })
+    fireEvent.click(screen.getByRole("button", { name: "Prepend" }))
+    finishTrace()
+
+    expect(cardValues()).toEqual(["99", "12", "7", "24"])
+    expect(
+      within(screen.getByRole("list")).getByText("Prepended 99; head is 99, size 4."),
+    ).toBeInTheDocument()
+  })
+
+  it("blocks structural mutations on a cycle and recovers after repair", () => {
+    render(<LinkedListView />)
+
+    fireEvent.click(screen.getByRole("button", { name: "next pointer of 7 to 24" }))
+    fireEvent.click(screen.getByRole("button", { name: "Relink selected pointer to 12" }))
+    finishTrace()
+
+    expect(screen.getByTestId("linked-list-status")).toHaveTextContent("cycle")
+    expectMutationControlsDisabled()
+
+    fireEvent.click(screen.getByRole("button", { name: "Traverse" }))
+    finishTrace()
+
+    expect(within(screen.getByRole("list")).getByText(/entered a cycle/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole("button", { name: "Repair links" }))
+    finishTrace()
+
+    expect(screen.getByTestId("linked-list-status")).toHaveTextContent("linked")
+    expectMutationControlsEnabled()
+  })
+
   it("clears a selected pointer without relinking", () => {
     render(<LinkedListView />)
 
@@ -271,6 +348,10 @@ describe("LinkedListView", () => {
 
     for (const name of ["Insert before", "Insert after", "Remove"]) {
       expect(screen.getByRole("button", { name })).toBeDisabled()
+    }
+
+    for (const name of ["Prepend", "Append", "Traverse"]) {
+      expect(screen.getByRole("button", { name })).toBeEnabled()
     }
 
     const inspector = screen.getByRole("complementary", { name: "Linked list inspector" })

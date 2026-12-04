@@ -91,6 +91,7 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
   const headNode = linkedListHeadNode(state)
   const tailNode = linkedListTailNode(state)
   const integrity = checkLinkedListIntegrity(state)
+  const canMutate = integrity.status === "ok"
   const activeTargetId =
     state.nodes.find((node) => node.id === targetInput)?.id ?? state.nodes[0]?.id ?? ""
 
@@ -166,6 +167,10 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
   }
 
   function handlePrepend() {
+    if (!canMutate) {
+      return
+    }
+
     const value = readValue()
 
     if (value === null) {
@@ -176,6 +181,10 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
   }
 
   function handleAppend() {
+    if (!canMutate) {
+      return
+    }
+
     const value = readValue()
 
     if (value === null) {
@@ -186,6 +195,10 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
   }
 
   function handleInsertBefore() {
+    if (!canMutate) {
+      return
+    }
+
     const value = readValue()
 
     if (value === null || activeTargetId === "") {
@@ -196,6 +209,10 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
   }
 
   function handleInsertAfter() {
+    if (!canMutate) {
+      return
+    }
+
     const value = readValue()
 
     if (value === null || activeTargetId === "") {
@@ -206,7 +223,7 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
   }
 
   function handleRemove() {
-    if (activeTargetId === "") {
+    if (!canMutate || activeTargetId === "") {
       return
     }
 
@@ -369,10 +386,16 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
             ) : null}
 
             <div className="mt-3 flex flex-wrap gap-1.5">
-              <Button type="button" size="sm" onClick={handlePrepend}>
+              <Button type="button" size="sm" onClick={handlePrepend} disabled={!canMutate}>
                 Prepend
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={handleAppend}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleAppend}
+                disabled={!canMutate}
+              >
                 Append
               </Button>
               <Button
@@ -380,7 +403,7 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
                 size="sm"
                 variant="outline"
                 onClick={handleInsertBefore}
-                disabled={isEmpty}
+                disabled={isEmpty || !canMutate}
               >
                 Insert before
               </Button>
@@ -389,7 +412,7 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
                 size="sm"
                 variant="outline"
                 onClick={handleInsertAfter}
-                disabled={isEmpty}
+                disabled={isEmpty || !canMutate}
               >
                 Insert after
               </Button>
@@ -398,7 +421,7 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
                 size="sm"
                 variant="destructive"
                 onClick={handleRemove}
-                disabled={isEmpty}
+                disabled={isEmpty || !canMutate}
               >
                 Remove
               </Button>

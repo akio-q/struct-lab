@@ -422,8 +422,47 @@ function edgeHighlight(
   return nodeId === null ? [] : [{ target: "edge", id: linkedListEdgeId(nodeId, direction), role }]
 }
 
+/**
+ * Structural mutations are only safe once every pointer matches visual order.
+ * Returning `null` means the caller may proceed; otherwise the caller must
+ * return the single rejection frame without touching nodes or counters.
+ */
+function rejectLinkedListMutation(
+  state: LinkedListState,
+  operation: string,
+): LinkedListFrame[] | null {
+  const integrity = checkLinkedListIntegrity(state)
+
+  if (integrity.status === "ok") {
+    return null
+  }
+
+  return buildFrames(state, [
+    {
+      state,
+      operation,
+      phase: "rejected",
+      detail: `Cannot perform "${operation}"; the list is ${integrity.status} and ${issueSummary(
+        integrity.issues.length,
+      )} must be repaired before structural changes. ${integrity.issues
+        .map((issue) => issue.detail)
+        .join(" ")}`,
+      complexity: linearTime(
+        "Rejecting a structural mutation validates every pointer before changing the list.",
+      ),
+      feedback: "error",
+    },
+  ])
+}
+
 export function prependLinkedList(state: LinkedListState, value: number): LinkedListFrame[] {
   const operation = "prepend"
+  const rejection = rejectLinkedListMutation(state, operation)
+
+  if (rejection) {
+    return rejection
+  }
+
   const oldHead = linkedListHeadNode(state)
   const { node, nextNodeId, nextAddress } = createLinkedListNode(
     state,
@@ -477,6 +516,12 @@ export function prependLinkedList(state: LinkedListState, value: number): Linked
 
 export function appendLinkedList(state: LinkedListState, value: number): LinkedListFrame[] {
   const operation = "append"
+  const rejection = rejectLinkedListMutation(state, operation)
+
+  if (rejection) {
+    return rejection
+  }
+
   const oldTail = linkedListTailNode(state)
   const { node, nextNodeId, nextAddress } = createLinkedListNode(
     state,
@@ -534,6 +579,12 @@ export function insertLinkedListAfter(
   value: number,
 ): LinkedListFrame[] {
   const operation = "insert-after"
+  const rejection = rejectLinkedListMutation(state, operation)
+
+  if (rejection) {
+    return rejection
+  }
+
   const target = findLinkedListNode(state, targetId)
 
   if (!target) {
@@ -624,6 +675,12 @@ export function insertLinkedListBefore(
   value: number,
 ): LinkedListFrame[] {
   const operation = "insert-before"
+  const rejection = rejectLinkedListMutation(state, operation)
+
+  if (rejection) {
+    return rejection
+  }
+
   const target = findLinkedListNode(state, targetId)
 
   if (!target) {
@@ -710,6 +767,12 @@ export function insertLinkedListBefore(
 
 export function removeLinkedListNode(state: LinkedListState, targetId: string): LinkedListFrame[] {
   const operation = "remove"
+  const rejection = rejectLinkedListMutation(state, operation)
+
+  if (rejection) {
+    return rejection
+  }
+
   const target = findLinkedListNode(state, targetId)
 
   if (!target) {
@@ -797,59 +860,155 @@ export function removeLinkedListNode(state: LinkedListState, targetId: string): 
   ])
 }
 
+type LinkedListTraversalStop =
+  | { kind: "null" }
+  | { kind: "cycle"; nodeId: string }
+  | { kind: "missing"; fromId: string; targetId: string }
+  | { kind: "invalid-head" }
+
 export function traverseLinkedList(state: LinkedListState): LinkedListFrame[] {
   const operation = "traverse"
   const complexity = linearTime("Traversal follows every next pointer from head to tail.")
+  const integrity = checkLinkedListIntegrity(state)
 
   if (isLinkedListEmpty(state)) {
+    if (integrity.status === "ok") {
+      return buildFrames(state, [
+        {
+          state,
+          operation,
+          phase: "empty",
+          detail: "Cannot traverse an empty list.",
+          complexity,
+          feedback: "warning",
+        },
+      ])
+    }
+
     return buildFrames(state, [
       {
         state,
         operation,
-        phase: "empty",
-        detail: "Cannot traverse an empty list.",
+        phase: "invalid",
+        detail: `Cannot traverse an empty list with invalid endpoints; ${issueSummary(
+          integrity.issues.length,
+        )} detected. ${integrity.issues.map((issue) => issue.detail).join(" ")}`,
         complexity,
         feedback: "warning",
       },
     ])
   }
 
-  const specs: LinkedListFrameSpec[] = []
-  const visited = new Set<string>()
-  let current: LinkedListNode | null = linkedListHeadNode(state)
-  let step = 0
+  const byId = new Map<string, LinkedListNode>()
 
-  while (current && !visited.has(current.id)) {
-    visited.add(current.id)
-    const next = findLinkedListNode(state, current.nextId)
-
-    specs.push({
-      state,
-      operation,
-      phase: step === 0 ? "start" : "visit",
-      detail: `Visit ${current.value}; node ${step + 1} of ${state.nodes.length}.`,
-      complexity,
-      highlights: [
-        nodeHighlight(current.id, "active"),
-        ...edgeHighlight(next ? current.id : null, "next", "pointer"),
-      ],
-    })
-
-    current = next
-    step += 1
+  for (const node of state.nodes) {
+    byId.set(node.id, node)
   }
 
-  const reachedEnd = visited.size === state.nodes.length
+  const specs: LinkedListFrameSpec[] = []
+  const visited = new Set<string>()
+  let lastVisited: LinkedListNode | null = null
+  let stop: LinkedListTraversalStop = { kind: "null" }
+  const startNode = state.headId === null ? null : (byId.get(state.headId) ?? null)
+
+  if (!startNode) {
+    stop = { kind: "invalid-head" }
+  } else {
+    let current: LinkedListNode | null = startNode
+
+    while (current) {
+      if (visited.has(current.id)) {
+        stop = { kind: "cycle", nodeId: current.id }
+        break
+      }
+
+      visited.add(current.id)
+      lastVisited = current
+
+      const next: LinkedListNode | null =
+        current.nextId === null ? null : (byId.get(current.nextId) ?? null)
+
+      specs.push({
+        state,
+        operation,
+        phase: visited.size === 1 ? "start" : "visit",
+        detail: `Visit ${current.value}; node ${visited.size} of ${state.nodes.length}.`,
+        complexity,
+        highlights: [
+          nodeHighlight(current.id, "active"),
+          ...edgeHighlight(next ? current.id : null, "next", "pointer"),
+        ],
+      })
+
+      if (current.nextId === null) {
+        stop = { kind: "null" }
+        break
+      }
+
+      if (!next) {
+        stop = { kind: "missing", fromId: current.id, targetId: current.nextId }
+        break
+      }
+
+      current = next
+    }
+  }
+
+  const visitedEveryNode = visited.size === state.nodes.length
+  const reachedDeclaredTail = lastVisited !== null && lastVisited.id === state.tailId
+  const integrityNote =
+    integrity.status === "ok"
+      ? ""
+      : ` ${issueSummary(integrity.issues.length)} detected: ${integrity.issues
+          .map((issue) => issue.detail)
+          .join(" ")}`
+
+  let detail: string
+  let feedback: Feedback = "warning"
+
+  if (
+    stop.kind === "null" &&
+    visitedEveryNode &&
+    reachedDeclaredTail &&
+    integrity.status === "ok"
+  ) {
+    detail = `Traversal visited all ${visited.size} nodes and reached the tail.`
+    feedback = "success"
+  } else if (stop.kind === "invalid-head") {
+    detail = `Cannot traverse from head ${pointerLabel(
+      state.headId,
+    )}; the declared head is not in the list.${integrityNote}`
+  } else if (stop.kind === "cycle") {
+    detail = `Traversal entered a cycle at "${stop.nodeId}"; visited ${visited.size} of ${
+      state.nodes.length
+    } nodes.${integrityNote}`
+  } else if (stop.kind === "missing") {
+    detail = `Traversal stopped at ${
+      lastVisited?.value ?? stop.fromId
+    }; next pointer references missing node "${stop.targetId}".${integrityNote}`
+  } else if (!visitedEveryNode) {
+    detail = `Traversal stopped at ${
+      lastVisited?.value ?? "the head"
+    } with a null next pointer after visiting ${visited.size} of ${
+      state.nodes.length
+    } nodes.${integrityNote}`
+  } else if (!reachedDeclaredTail) {
+    detail = `Traversal reached ${
+      lastVisited?.value ?? "the end"
+    } but the declared tail is ${pointerLabel(state.tailId)}.${integrityNote}`
+  } else {
+    detail = `Traversal reached ${
+      lastVisited?.value ?? "the tail"
+    } with a null next pointer, but the list is still ${integrity.status}.${integrityNote}`
+  }
 
   specs.push({
     state,
     operation,
     phase: "complete",
-    detail: reachedEnd
-      ? `Traversal visited all ${visited.size} nodes and reached the tail.`
-      : `Traversal stopped after ${visited.size} of ${state.nodes.length} nodes at a missing pointer.`,
+    detail,
     complexity,
-    feedback: reachedEnd ? "success" : "warning",
+    feedback,
   })
 
   return buildFrames(state, specs)
