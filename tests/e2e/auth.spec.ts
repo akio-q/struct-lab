@@ -12,6 +12,7 @@ import {
   SYNTHETIC_PASSWORD,
   syntheticTokens,
 } from "./auth-support"
+import { structurePanel } from "./helpers"
 
 test.beforeEach(async ({ context }) => {
   await installStorageAudit(context)
@@ -288,7 +289,7 @@ test("real full-document departure retires authentication before returning", asy
   // destination URL and its load state before asserting on the new document.
   await page.waitForURL((url) => url.pathname === "/" && url.searchParams.get("departure") === "1")
   await page.waitForLoadState("load")
-  await expect(page.getByTestId("array-canvas")).toBeVisible()
+  await expect(structurePanel(page, "Array").getByTestId("array-canvas")).toBeVisible()
   await page.goBack()
   await expect(page.getByLabel("Password", { exact: true })).toHaveValue("")
   // This is real departure, not a claim of BFCache: Playwright Chromium normally disables it.
