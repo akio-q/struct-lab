@@ -17,6 +17,15 @@ export function currentTraceFrame<S>(trace: Trace<S>): TraceFrame<S> | null {
   return trace.frames[trace.cursor] ?? null
 }
 
+/**
+ * An operation boundary is the only frame from which a new operation may run.
+ * A missing frame is not an explicit boundary; the player separately permits
+ * dispatch from an empty trace's implicit initial state.
+ */
+export function isTraceOperationBoundary<S>(frame: TraceFrame<S> | null | undefined): boolean {
+  return frame?.boundary === true
+}
+
 export function canStepTraceForward<S>(trace: Trace<S>): boolean {
   return trace.cursor < trace.frames.length - 1
 }

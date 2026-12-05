@@ -23,6 +23,12 @@ export interface StackEngineOptions {
 const DEFAULT_CAPACITY = 6
 const MIN_CAPACITY = 1
 
+export const STACK_IDLE_COMPLEXITY: Complexity = {
+  time: "O(1)",
+  space: "O(n)",
+  note: "Model: Push, pop, and peek are O(1). Engine: successful push/pop copy references in O(n) time with O(n) new array space; direct-index peek is O(1).",
+}
+
 function itemId(index: number): string {
   return `stack-item-${index}`
 }
@@ -99,7 +105,7 @@ interface FrameSpec {
 function buildFrames(initialState: StackState, specs: readonly FrameSpec[]): StackFrame[] {
   let nextFrameId = initialState.nextFrameId
 
-  return specs.map((spec) => {
+  return specs.map((spec, index) => {
     const id = `stack-frame-${nextFrameId}`
     const state: StackState = { ...spec.state, nextFrameId: nextFrameId + 1 }
     nextFrameId += 1
@@ -113,8 +119,26 @@ function buildFrames(initialState: StackState, specs: readonly FrameSpec[]): Sta
       complexity: spec.complexity,
       highlights: [...(spec.highlights ?? [])],
       feedback: spec.feedback ?? "neutral",
+      boundary: index === specs.length - 1,
     }
   })
+}
+
+/**
+ * Builds the genuine pre-operation frame. It consumes the first frame id and
+ * advances only the frame bookkeeping; structural counters are untouched.
+ */
+export function createStackInitialFrame(state: StackState): StackFrame {
+  return buildFrames(state, [
+    {
+      state,
+      operation: "initial",
+      phase: "state",
+      detail: "Initial state before any operation.",
+      complexity: STACK_IDLE_COMPLEXITY,
+      feedback: "neutral",
+    },
+  ])[0]
 }
 
 export function pushStack(state: StackState, value: number): StackFrame[] {
@@ -141,6 +165,9 @@ export function pushStack(state: StackState, value: number): StackFrame[] {
     items: [...state.items, item],
     nextItemId: state.nextItemId + 1,
   }
+  const complexity = constantTime(
+    "Model: push writes the top slot in O(1). Engine: spread copies references in O(n) time with O(n) new array space.",
+  )
 
   return buildFrames(state, [
     {
@@ -148,7 +175,7 @@ export function pushStack(state: StackState, value: number): StackFrame[] {
       operation,
       phase: "write",
       detail: `Push ${value} onto index ${index}.`,
-      complexity: constantTime("Push writes one slot at the top of the stack."),
+      complexity,
       highlights: [
         { target: "item", id: item.id, role: "insert" },
         { target: "slot", id: stackSlotId(index), role: "insert" },
@@ -160,7 +187,7 @@ export function pushStack(state: StackState, value: number): StackFrame[] {
       operation,
       phase: "complete",
       detail: `Pushed ${value}; top is index ${index}, depth ${nextState.items.length} of ${nextState.capacity}.`,
-      complexity: constantTime("Push writes one slot at the top of the stack."),
+      complexity,
       highlights: [{ target: "item", id: item.id, role: "active" }],
       feedback: "success",
     },
@@ -187,6 +214,9 @@ export function popStack(state: StackState): StackFrame[] {
   const item = state.items[index]
   const nextState: StackState = { ...state, items: state.items.slice(0, -1) }
   const newTop = nextState.items[nextState.items.length - 1]
+  const complexity = constantTime(
+    "Model: pop removes the top item in O(1). Engine: slice copies remaining references in O(n) time with O(n) new array space.",
+  )
 
   return buildFrames(state, [
     {
@@ -194,7 +224,7 @@ export function popStack(state: StackState): StackFrame[] {
       operation,
       phase: "read",
       detail: `Read the top item at index ${index}: ${item.value}.`,
-      complexity: constantTime("Pop removes the top item in constant time."),
+      complexity,
       highlights: [
         { target: "item", id: item.id, role: "remove" },
         { target: "slot", id: stackSlotId(index), role: "remove" },
@@ -208,7 +238,7 @@ export function popStack(state: StackState): StackFrame[] {
       detail: newTop
         ? `Popped ${item.value}; top is index ${nextState.items.length - 1}, depth ${nextState.items.length} of ${nextState.capacity}.`
         : `Popped ${item.value}; the stack is empty.`,
-      complexity: constantTime("Pop removes the top item in constant time."),
+      complexity,
       highlights: newTop ? [{ target: "item", id: newTop.id, role: "active" }] : [],
       feedback: "success",
     },
@@ -225,7 +255,7 @@ export function peekStack(state: StackState): StackFrame[] {
         operation,
         phase: "underflow",
         detail: "Cannot peek an empty stack.",
-        complexity: constantTime("Peek checks the depth and reads the top item."),
+        complexity: constantTime("An empty peek checks the depth in O(1); no item is read."),
         feedback: "error",
       },
     ])
@@ -240,7 +270,9 @@ export function peekStack(state: StackState): StackFrame[] {
       operation,
       phase: "peek",
       detail: `Top is index ${index}: ${item.value}.`,
-      complexity: constantTime("Peek reads the top item without removing it."),
+      complexity: constantTime(
+        "Peek reads the top by direct indexing in O(1); the item array is unchanged.",
+      ),
       highlights: [
         { target: "item", id: item.id, role: "active" },
         { target: "slot", id: stackSlotId(index), role: "active" },
@@ -260,13 +292,18 @@ export function clearStack(state: StackState): StackFrame[] {
         operation,
         phase: "noop",
         detail: "The stack is already empty.",
-        complexity: constantTime("Clearing checks the depth before releasing slots."),
+        complexity: constantTime(
+          "Empty clear checks the depth in O(1) and leaves the array unchanged.",
+        ),
         feedback: "warning",
       },
     ])
   }
 
   const nextState: StackState = { ...state, items: [] }
+  const complexity = linearTime(
+    "Model: per-item removal takes O(n). Engine: resetting the array reference is O(1); removal highlights take O(n). Retained history can keep previous items.",
+  )
 
   return buildFrames(state, [
     {
@@ -274,7 +311,7 @@ export function clearStack(state: StackState): StackFrame[] {
       operation,
       phase: "release",
       detail: `Release ${state.items.length} occupied slots.`,
-      complexity: linearTime("Clearing releases every occupied slot."),
+      complexity,
       highlights: state.items.map<Highlight>((item) => ({
         target: "item",
         id: item.id,
@@ -287,7 +324,7 @@ export function clearStack(state: StackState): StackFrame[] {
       operation,
       phase: "reset",
       detail: `Cleared the stack; capacity ${nextState.capacity} is unchanged.`,
-      complexity: linearTime("Clearing releases every occupied slot."),
+      complexity,
       feedback: "success",
     },
   ])

@@ -7,7 +7,9 @@ import { ArrayCanvas } from "@/components/structures/array/canvas"
 import {
   accessArray,
   appendArray,
+  ARRAY_IDLE_COMPLEXITY,
   clearArray,
+  createArrayInitialFrame,
   createArrayState,
   insertArray,
   isArrayEmpty,
@@ -15,6 +17,7 @@ import {
   removeArray,
   setArrayMode,
   type ArrayMode,
+  type ArrayFrame,
   type ArrayState,
 } from "@/components/structures/array/engine"
 import { ComplexityBadge } from "@/components/structures/shared/complexity-badge"
@@ -29,7 +32,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts"
 import { useTracePlayer } from "@/hooks/use-trace-player"
-import type { Complexity, PointerEntry } from "@/lib/structures/types"
+import type { PointerEntry } from "@/lib/structures/types"
 import { cn } from "@/lib/utils"
 
 const INITIAL_VALUES = [12, 7, 24] as const
@@ -37,12 +40,6 @@ const ARRAY_MODES: readonly ArrayMode[] = ["static", "dynamic"]
 const MODE_LABELS: Record<ArrayMode, string> = {
   static: "Static",
   dynamic: "Dynamic",
-}
-
-const IDLE_COMPLEXITY: Complexity = {
-  time: "O(1)",
-  space: "O(n)",
-  note: "Indexed access is O(1); the array occupies O(n) space.",
 }
 
 interface InputError {
@@ -65,14 +62,18 @@ export interface ArrayViewProps {
 }
 
 export function ArrayView({ active = true }: ArrayViewProps) {
-  const [initialState] = useState<ArrayState>(() =>
-    createArrayState({ initialValues: INITIAL_VALUES }),
+  const [initialFrame] = useState<ArrayFrame>(() =>
+    createArrayInitialFrame(createArrayState({ initialValues: INITIAL_VALUES })),
   )
   const [valueInput, setValueInput] = useState("42")
   const [indexInput, setIndexInput] = useState("0")
   const [inputError, setInputError] = useState<InputError | null>(null)
   const reduceMotion = useReducedMotion()
-  const player = useTracePlayer<ArrayState>({ active, autoPlay: !reduceMotion })
+  const player = useTracePlayer<ArrayState>({
+    active,
+    autoPlay: !reduceMotion,
+    initialFrames: [initialFrame],
+  })
   useKeyboardShortcuts({
     active,
     speed: player.speed,
@@ -82,12 +83,13 @@ export function ArrayView({ active = true }: ArrayViewProps) {
     onReset: player.reset,
     onSpeedChange: player.setSpeed,
   })
-  const state = player.frame?.state ?? initialState
+  const state = player.frame?.state ?? initialFrame.state
   const valueId = useId()
   const indexId = useId()
   const errorId = useId()
 
-  const complexity = player.frame?.complexity ?? IDLE_COMPLEXITY
+  const complexity = player.frame?.complexity ?? ARRAY_IDLE_COMPLEXITY
+  const canDispatch = player.canDispatch
   const isEmpty = isArrayEmpty(state)
   const pointers: PointerEntry[] = [
     { label: "length", value: state.items.length },
@@ -115,7 +117,15 @@ export function ArrayView({ active = true }: ArrayViewProps) {
     }
   }
 
+  function dispatch(frames: ArrayFrame[]): boolean {
+    return player.appendFrames(frames, player.dispatchAuthorization)
+  }
+
   function handleAppend() {
+    if (!canDispatch) {
+      return
+    }
+
     const value = parseFiniteNumber(valueInput)
 
     if (value === null) {
@@ -123,11 +133,16 @@ export function ArrayView({ active = true }: ArrayViewProps) {
       return
     }
 
-    setInputError(null)
-    player.appendFrames(appendArray(state, value))
+    if (dispatch(appendArray(state, value))) {
+      setInputError(null)
+    }
   }
 
   function handleInsert() {
+    if (!canDispatch) {
+      return
+    }
+
     const index = parseFiniteNumber(indexInput)
     const value = parseFiniteNumber(valueInput)
 
@@ -141,11 +156,16 @@ export function ArrayView({ active = true }: ArrayViewProps) {
       return
     }
 
-    setInputError(null)
-    player.appendFrames(insertArray(state, index, value))
+    if (dispatch(insertArray(state, index, value))) {
+      setInputError(null)
+    }
   }
 
   function handleAccess() {
+    if (!canDispatch) {
+      return
+    }
+
     const index = parseFiniteNumber(indexInput)
 
     if (index === null) {
@@ -153,11 +173,16 @@ export function ArrayView({ active = true }: ArrayViewProps) {
       return
     }
 
-    setInputError(null)
-    player.appendFrames(accessArray(state, index))
+    if (dispatch(accessArray(state, index))) {
+      setInputError(null)
+    }
   }
 
   function handleRemove() {
+    if (!canDispatch) {
+      return
+    }
+
     const index = parseFiniteNumber(indexInput)
 
     if (index === null) {
@@ -165,27 +190,39 @@ export function ArrayView({ active = true }: ArrayViewProps) {
       return
     }
 
-    setInputError(null)
-    player.appendFrames(removeArray(state, index))
+    if (dispatch(removeArray(state, index))) {
+      setInputError(null)
+    }
   }
 
   function handlePop() {
-    setInputError(null)
-    player.appendFrames(popArray(state))
-  }
-
-  function handleClear() {
-    setInputError(null)
-    player.appendFrames(clearArray(state))
-  }
-
-  function handleModeChange(mode: ArrayMode) {
-    if (state.mode === mode) {
+    if (!canDispatch) {
       return
     }
 
-    setInputError(null)
-    player.appendFrames(setArrayMode(state, mode))
+    if (dispatch(popArray(state))) {
+      setInputError(null)
+    }
+  }
+
+  function handleClear() {
+    if (!canDispatch) {
+      return
+    }
+
+    if (dispatch(clearArray(state))) {
+      setInputError(null)
+    }
+  }
+
+  function handleModeChange(mode: ArrayMode) {
+    if (!canDispatch || state.mode === mode) {
+      return
+    }
+
+    if (dispatch(setArrayMode(state, mode))) {
+      setInputError(null)
+    }
   }
 
   const modeToggle = (
@@ -203,9 +240,10 @@ export function ArrayView({ active = true }: ArrayViewProps) {
             type="button"
             onClick={() => handleModeChange(mode)}
             aria-pressed={isCurrent}
+            disabled={!canDispatch}
             className={cn(
               "h-6 touch-manipulation rounded-md px-2 font-mono text-[10px] tracking-wide uppercase transition-colors pointer-coarse:min-h-11 pointer-coarse:min-w-11",
-              "focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none",
+              "focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
               isCurrent
                 ? "bg-primary/15 text-primary"
                 : "text-muted-foreground hover:bg-white/[0.04] hover:text-foreground",
@@ -321,25 +359,64 @@ export function ArrayView({ active = true }: ArrayViewProps) {
             ) : null}
 
             <div className="mt-3 flex flex-wrap gap-1.5">
-              <Button type="button" size="sm" onClick={handleAppend}>
+              <Button type="button" size="sm" onClick={handleAppend} disabled={!canDispatch}>
                 Append
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={handleInsert}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleInsert}
+                disabled={!canDispatch}
+              >
                 Insert
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={handleAccess}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleAccess}
+                disabled={!canDispatch}
+              >
                 Access
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={handleRemove}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleRemove}
+                disabled={!canDispatch}
+              >
                 Remove
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={handlePop}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handlePop}
+                disabled={!canDispatch}
+              >
                 Pop
               </Button>
-              <Button type="button" size="sm" variant="destructive" onClick={handleClear}>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                onClick={handleClear}
+                disabled={!canDispatch}
+              >
                 Clear
               </Button>
             </div>
+
+            {!canDispatch ? (
+              <p
+                data-testid="operation-availability"
+                className="mt-2 text-[11px] text-muted-foreground"
+              >
+                Finish the current operation to run another.
+              </p>
+            ) : null}
           </div>
         </div>
       </StageFrame>

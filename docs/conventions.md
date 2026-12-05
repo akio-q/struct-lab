@@ -38,7 +38,7 @@ Recommended branch protection for `main`:
 - Block force pushes
 - Require the **Quality gate** status check
 
-CI runs through `.github/workflows/ci.yml` on every pull request targeting `main` and every push to `main`. The workflow has one required job, **Quality gate**, which runs lint, typecheck, unit tests, `format:check`, and a production build. End-to-end tests stay a local phase-checkpoint gate for now.
+CI runs through `.github/workflows/ci.yml` on every pull request targeting `main` and every push to `main`. The workflow has one required job, **Quality gate**, which runs lint, typecheck, unit tests, `format:check`, a production build, and the existing Chromium Playwright E2E suite. E2E runs fail on flaky tests; reports and PNG screenshots are uploaded only when the E2E step fails and the workflow is not cancelled, with seven-day retention. R-15 remains open pending remote CI acceptance.
 
 ## Commits
 

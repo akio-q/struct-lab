@@ -6,14 +6,17 @@ import { CircleDashed } from "lucide-react"
 import { StackCanvas } from "@/components/structures/stack/canvas"
 import {
   clearStack,
+  createStackInitialFrame,
   createStackState,
   isStackEmpty,
   isStackFull,
   peekStack,
   popStack,
   pushStack,
+  STACK_IDLE_COMPLEXITY,
   stackTopIndex,
   stackTopItem,
+  type StackFrame,
   type StackState,
 } from "@/components/structures/stack/engine"
 import { ComplexityBadge } from "@/components/structures/shared/complexity-badge"
@@ -28,16 +31,10 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts"
 import { useTracePlayer } from "@/hooks/use-trace-player"
-import type { Complexity, PointerEntry } from "@/lib/structures/types"
+import type { PointerEntry } from "@/lib/structures/types"
 
 const INITIAL_VALUES = [12, 7, 24] as const
 const STACK_CAPACITY = 6
-
-const IDLE_COMPLEXITY: Complexity = {
-  time: "O(1)",
-  space: "O(n)",
-  note: "Push, pop, and peek are O(1); the stack occupies O(n) space.",
-}
 
 function parseFiniteNumber(input: string): number | null {
   if (input.trim() === "") {
@@ -54,14 +51,20 @@ export interface StackViewProps {
 }
 
 export function StackView({ active = true }: StackViewProps) {
-  const [initialState] = useState<StackState>(() =>
-    createStackState({ capacity: STACK_CAPACITY, initialValues: INITIAL_VALUES }),
+  const [initialFrame] = useState<StackFrame>(() =>
+    createStackInitialFrame(
+      createStackState({ capacity: STACK_CAPACITY, initialValues: INITIAL_VALUES }),
+    ),
   )
   const [valueInput, setValueInput] = useState("42")
   const [inputError, setInputError] = useState<string | null>(null)
   const valueInputRef = useRef<HTMLInputElement>(null)
   const reduceMotion = useReducedMotion()
-  const player = useTracePlayer<StackState>({ active, autoPlay: !reduceMotion })
+  const player = useTracePlayer<StackState>({
+    active,
+    autoPlay: !reduceMotion,
+    initialFrames: [initialFrame],
+  })
   useKeyboardShortcuts({
     active,
     speed: player.speed,
@@ -71,11 +74,12 @@ export function StackView({ active = true }: StackViewProps) {
     onReset: player.reset,
     onSpeedChange: player.setSpeed,
   })
-  const state = player.frame?.state ?? initialState
+  const state = player.frame?.state ?? initialFrame.state
   const valueId = useId()
   const errorId = useId()
 
-  const complexity = player.frame?.complexity ?? IDLE_COMPLEXITY
+  const complexity = player.frame?.complexity ?? STACK_IDLE_COMPLEXITY
+  const canDispatch = player.canDispatch
   const isEmpty = isStackEmpty(state)
   const isFull = isStackFull(state)
   const topIndex = stackTopIndex(state)
@@ -110,7 +114,15 @@ export function StackView({ active = true }: StackViewProps) {
     }
   }
 
+  function dispatch(frames: StackFrame[]): boolean {
+    return player.appendFrames(frames, player.dispatchAuthorization)
+  }
+
   function handlePush() {
+    if (!canDispatch) {
+      return
+    }
+
     const value = parseFiniteNumber(valueInput)
 
     if (value === null) {
@@ -119,23 +131,39 @@ export function StackView({ active = true }: StackViewProps) {
       return
     }
 
-    setInputError(null)
-    player.appendFrames(pushStack(state, value))
+    if (dispatch(pushStack(state, value))) {
+      setInputError(null)
+    }
   }
 
   function handlePop() {
-    setInputError(null)
-    player.appendFrames(popStack(state))
+    if (!canDispatch) {
+      return
+    }
+
+    if (dispatch(popStack(state))) {
+      setInputError(null)
+    }
   }
 
   function handlePeek() {
-    setInputError(null)
-    player.appendFrames(peekStack(state))
+    if (!canDispatch) {
+      return
+    }
+
+    if (dispatch(peekStack(state))) {
+      setInputError(null)
+    }
   }
 
   function handleClear() {
-    setInputError(null)
-    player.appendFrames(clearStack(state))
+    if (!canDispatch) {
+      return
+    }
+
+    if (dispatch(clearStack(state))) {
+      setInputError(null)
+    }
   }
 
   return (
@@ -221,19 +249,46 @@ export function StackView({ active = true }: StackViewProps) {
             ) : null}
 
             <div className="mt-3 flex flex-wrap gap-1.5">
-              <Button type="button" size="sm" onClick={handlePush}>
+              <Button type="button" size="sm" onClick={handlePush} disabled={!canDispatch}>
                 Push
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={handlePop}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handlePop}
+                disabled={!canDispatch}
+              >
                 Pop
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={handlePeek}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handlePeek}
+                disabled={!canDispatch}
+              >
                 Peek
               </Button>
-              <Button type="button" size="sm" variant="destructive" onClick={handleClear}>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                onClick={handleClear}
+                disabled={!canDispatch}
+              >
                 Clear
               </Button>
             </div>
+
+            {!canDispatch ? (
+              <p
+                data-testid="operation-availability"
+                className="mt-2 text-[11px] text-muted-foreground"
+              >
+                Finish the current operation to run another.
+              </p>
+            ) : null}
           </div>
         </div>
       </StageFrame>

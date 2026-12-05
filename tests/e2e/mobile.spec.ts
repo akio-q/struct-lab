@@ -21,7 +21,7 @@ test("mobile layout runs an operation with a fixed playback dock", async ({ page
   await panel.getByRole("button", { name: "Append", exact: true }).click()
 
   await expect(panel.getByTestId("array-length")).toHaveText("length 4 / 4")
-  await expect(dock.getByText("Step 2 of 2", { exact: true })).toBeVisible()
+  await expect(dock.getByText("Step 3 of 3", { exact: true })).toBeVisible()
   await expect(dock.getByRole("button", { name: "Play" })).toBeEnabled()
 
   const hasHorizontalOverflow = await page.evaluate(

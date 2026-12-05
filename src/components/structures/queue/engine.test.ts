@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   clearQueue,
+  createQueueInitialFrame,
   createQueueState,
   dequeueQueue,
   enqueueQueue,
@@ -23,6 +24,59 @@ function values(state: QueueState): number[] {
 function lastFrame(frames: readonly QueueFrame[]): QueueFrame {
   return frames[frames.length - 1]
 }
+
+describe("queue educational cost model", () => {
+  it.each([
+    { name: "enqueue", run: enqueueQueue },
+    { name: "dequeue", run: dequeueQueue },
+  ])("separates modeled end operations from copying in $name", ({ run }) => {
+    const state = createQueueState({ initialValues: [1, 2, 3] })
+    for (const frame of run(state, 4)) {
+      expect(frame.complexity.time).toBe("O(1)")
+      expect(frame.complexity.note).toMatch(/Model:.*O\(1\)/)
+      expect(frame.complexity.note).toMatch(/Engine:.*cop/i)
+      expect(frame.complexity.note).toContain("O(n) time")
+      expect(frame.complexity.note).toContain("O(n) new array space")
+      expect(frame.complexity.note).toMatch(/recentering.*presentation/i)
+    }
+  })
+
+  it("explains direct-index peek and the idle model without hiding copying", () => {
+    const state = createQueueState({ initialValues: [1, 2] })
+    const peek = peekQueue(state)[0]
+    expect(peek.complexity.time).toBe("O(1)")
+    expect(peek.complexity.note).toMatch(/direct.*O\(1\)/i)
+    expect(peek.state.items).toBe(state.items)
+    const idle = createQueueInitialFrame(state).complexity.note
+    expect(idle).toMatch(/Model:.*O\(1\)/)
+    expect(idle).toMatch(/Engine:.*O\(n\)/)
+    expect(idle).toMatch(/peek.*O\(1\)/i)
+  })
+
+  it("does not claim copying on overflow, underflow or empty clear", () => {
+    const empty = createQueueState()
+    const full = createQueueState({ capacity: 1, initialValues: [1] })
+    for (const frame of [
+      enqueueQueue(full, 2)[0],
+      dequeueQueue(empty)[0],
+      peekQueue(empty)[0],
+      clearQueue(empty)[0],
+    ]) {
+      expect(frame.complexity.time).toBe("O(1)")
+      expect(frame.complexity.note).not.toMatch(/copy|new array|O\(n\)/i)
+    }
+  })
+
+  it("separates per-item clear from reference reset, highlights and retained history", () => {
+    for (const frame of clearQueue(createQueueState({ initialValues: [1, 2] }))) {
+      expect(frame.complexity.time).toBe("O(n)")
+      expect(frame.complexity.note).toMatch(/per-item.*O\(n\)/i)
+      expect(frame.complexity.note).toMatch(/reference.*O\(1\)/i)
+      expect(frame.complexity.note).toMatch(/highlights.*O\(n\)/i)
+      expect(frame.complexity.note).toMatch(/history.*keep|history.*retain/i)
+    }
+  })
+})
 
 describe("createQueueState", () => {
   it("creates an empty queue with the default capacity", () => {
@@ -87,6 +141,31 @@ describe("createQueueState", () => {
 })
 
 describe("queue trace frames", () => {
+  it("creates a genuine initial frame without consuming structural counters", () => {
+    const initial = createQueueState({ initialValues: [1, 2, 3] })
+    const frame = createQueueInitialFrame(initial)
+
+    expect(frame.id).toBe("queue-frame-0")
+    expect(frame.operation).toBe("initial")
+    expect(frame.phase).toBe("state")
+    expect(frame.detail).toBe("Initial state before any operation.")
+    expect(frame.feedback).toBe("neutral")
+    expect(frame.highlights).toEqual([])
+    expect(frame.boundary).toBe(true)
+    expect(frame.state.nextFrameId).toBe(1)
+    expect(frame.state.nextItemId).toBe(initial.nextItemId)
+    expect(frame.state.items).toEqual(initial.items)
+    expect(initial.nextFrameId).toBe(0)
+  })
+
+  it("marks only the final frame of an operation as a boundary", () => {
+    const initial = createQueueState({ initialValues: [1, 2, 3] })
+    const frames = enqueueQueue(initial, 4)
+
+    expect(frames.map((frame) => frame.boundary)).toEqual([false, true])
+    expect(peekQueue(initial)[0].boundary).toBe(true)
+  })
+
   it("uses sequential frame ids and advances the frame counter", () => {
     const initial = createQueueState({ initialValues: [1, 2, 3] })
     const frames = enqueueQueue(initial, 4)
@@ -149,6 +228,8 @@ describe("enqueueQueue", () => {
     expect(overflow[0].highlights).toEqual([{ target: "slot", id: queueSlotId(1), role: "active" }])
     expect(values(overflow[0].state)).toEqual([1, 2])
     expect(overflow[0].state.capacity).toBe(2)
+    expect(overflow[0].boundary).toBe(true)
+    expect(filled.nextFrameId).toBe(2)
   })
 
   it("does not reuse item ids after a dequeue", () => {
@@ -163,13 +244,16 @@ describe("enqueueQueue", () => {
 
 describe("dequeueQueue", () => {
   it("reports underflow on an empty queue", () => {
-    const frames = dequeueQueue(createQueueState())
+    const initial = createQueueState()
+    const frames = dequeueQueue(initial)
 
     expect(frames).toHaveLength(1)
     expect(frames[0].phase).toBe("underflow")
     expect(frames[0].feedback).toBe("error")
     expect(frames[0].complexity.time).toBe("O(1)")
     expect(frames[0].detail).toBe("Cannot dequeue from an empty queue.")
+    expect(frames[0].boundary).toBe(true)
+    expect(initial.nextFrameId).toBe(0)
   })
 
   it("reads and removes the head item", () => {
@@ -235,12 +319,15 @@ describe("peekQueue", () => {
   })
 
   it("reports underflow on an empty queue", () => {
-    const frames = peekQueue(createQueueState())
+    const initial = createQueueState()
+    const frames = peekQueue(initial)
 
     expect(frames).toHaveLength(1)
     expect(frames[0].phase).toBe("underflow")
     expect(frames[0].feedback).toBe("error")
     expect(frames[0].detail).toBe("Cannot peek an empty queue.")
+    expect(frames[0].boundary).toBe(true)
+    expect(initial.nextFrameId).toBe(0)
   })
 })
 
@@ -259,11 +346,14 @@ describe("clearQueue", () => {
   })
 
   it("warns when the queue is already empty", () => {
-    const frames = clearQueue(createQueueState())
+    const initial = createQueueState()
+    const frames = clearQueue(initial)
 
     expect(frames).toHaveLength(1)
     expect(frames[0].phase).toBe("noop")
     expect(frames[0].feedback).toBe("warning")
+    expect(frames[0].boundary).toBe(true)
+    expect(initial.nextFrameId).toBe(0)
   })
 })
 

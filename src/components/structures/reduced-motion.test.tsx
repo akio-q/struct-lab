@@ -23,6 +23,6 @@ describe("reduced motion", () => {
 
     expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Pause" })).not.toBeInTheDocument()
-    expect(screen.getByRole("status")).toHaveTextContent("Step 2 of 2")
+    expect(screen.getByRole("status")).toHaveTextContent("Step 3 of 3")
   })
 })

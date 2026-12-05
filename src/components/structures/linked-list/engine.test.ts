@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   appendLinkedList,
   checkLinkedListIntegrity,
+  createLinkedListInitialFrame,
   createLinkedListState,
   detachLinkedListPointer,
   findLinkedListNode,
@@ -40,6 +41,166 @@ function patchNode(
 function integrityCodes(state: LinkedListState): string[] {
   return checkLinkedListIntegrity(state).issues.map((issue) => issue.code)
 }
+
+describe("linked list educational cost model", () => {
+  const structural = [
+    { name: "prepend", run: (state: LinkedListState) => prependLinkedList(state, 4) },
+    { name: "append", run: (state: LinkedListState) => appendLinkedList(state, 4) },
+    {
+      name: "insert before",
+      run: (state: LinkedListState) => insertLinkedListBefore(state, "linked-list-node-2", 4),
+    },
+    {
+      name: "insert after",
+      run: (state: LinkedListState) => insertLinkedListAfter(state, "linked-list-node-2", 4),
+    },
+    {
+      name: "remove",
+      run: (state: LinkedListState) => removeLinkedListNode(state, "linked-list-node-2"),
+    },
+  ]
+
+  it.each(structural)(
+    "separates $name rewiring from validation and array reconstruction",
+    ({ name, run }) => {
+      for (const frame of run(createLinkedListState({ initialValues: [1, 2, 3] }))) {
+        const note = frame.complexity.note
+        expect(frame.complexity.time).toBe("O(1)")
+        expect(note).toMatch(/Model:.*O\(1\)/)
+        expect(note).toMatch(/validation.*O\(n\) time.*O\(n\) working space/i)
+        expect(note).toMatch(/expected O\(1\) Map\/Set/)
+        expect(note).toMatch(/array.*O\(n\) time.*O\(n\) new array space/i)
+        if (name === "prepend" || name === "append") expect(note).not.toMatch(/lookup|search/i)
+        else expect(note).toMatch(/ID\/index lookup.*O\(n\)/)
+      }
+    },
+  )
+
+  it.each(structural)(
+    "identifies validation as the measured action when $name is rejected",
+    ({ run }) => {
+      const broken = patchNode(
+        createLinkedListState({ initialValues: [1, 2] }),
+        "linked-list-node-1",
+        { nextId: null },
+      )
+      const [frame] = run(broken)
+      expect(frame.phase).toBe("rejected")
+      expect(frame.complexity.time).toBe("O(n)")
+      expect(frame.complexity.note).toMatch(/measures.*validation/i)
+      expect(frame.complexity.note).toContain("O(n) working space")
+      expect(frame.state.nodes).toBe(broken.nodes)
+      expect(frame.state.nextNodeId).toBe(broken.nextNodeId)
+      expect(frame.state.nextAddress).toBe(broken.nextAddress)
+    },
+  )
+
+  it.each([
+    {
+      name: "insert before",
+      structural: true,
+      run: (state: LinkedListState) => insertLinkedListBefore(state, "missing", 4),
+    },
+    {
+      name: "insert after",
+      structural: true,
+      run: (state: LinkedListState) => insertLinkedListAfter(state, "missing", 4),
+    },
+    {
+      name: "remove",
+      structural: true,
+      run: (state: LinkedListState) => removeLinkedListNode(state, "missing"),
+    },
+    {
+      name: "detach source",
+      structural: false,
+      run: (state: LinkedListState) => detachLinkedListPointer(state, "missing", "next"),
+    },
+    {
+      name: "relink source",
+      structural: false,
+      run: (state: LinkedListState) =>
+        relinkLinkedListPointer(state, "missing", "next", "linked-list-node-1"),
+    },
+    {
+      name: "relink target",
+      structural: false,
+      run: (state: LinkedListState) =>
+        relinkLinkedListPointer(state, "linked-list-node-1", "next", "missing"),
+    },
+  ])("measures actual missing-node lookup for $name", ({ structural, run }) => {
+    const state = createLinkedListState({ initialValues: [1, 2] })
+    const [frame] = run(state)
+    expect(frame.phase).toBe("missing")
+    expect(frame.complexity.time).toBe("O(n)")
+    expect(frame.complexity.note).toMatch(/measures.*ID lookup/i)
+    expect(frame.complexity.note).toMatch(/no links change/i)
+    if (structural) expect(frame.complexity.note).toMatch(/preceding.*validation.*O\(n\)/i)
+    else expect(frame.complexity.note).not.toMatch(/preceding.*validation/i)
+    expect(frame.state.nodes).toBe(state.nodes)
+  })
+
+  it.each([
+    {
+      name: "detach",
+      run: (state: LinkedListState) => detachLinkedListPointer(state, "linked-list-node-1", "next"),
+    },
+    {
+      name: "relink",
+      run: (state: LinkedListState) =>
+        relinkLinkedListPointer(state, "linked-list-node-1", "next", "linked-list-node-3"),
+    },
+  ])("separates $name pointer changes from lookup, mapping and validation", ({ run }) => {
+    for (const frame of run(createLinkedListState({ initialValues: [1, 2, 3] }))) {
+      expect(frame.complexity.time).toBe("O(1)")
+      expect(frame.complexity.note).toMatch(/Model:.*O\(1\)/)
+      expect(frame.complexity.note).toMatch(/ID lookup.*O\(n\)/)
+      expect(frame.complexity.note).toMatch(/array.*O\(n\).*new array space/i)
+      expect(frame.complexity.note).toMatch(/validation.*O\(n\) time.*O\(n\) working space/i)
+    }
+  })
+
+  it.each([
+    {
+      name: "null pointer",
+      run: (state: LinkedListState) => detachLinkedListPointer(state, "linked-list-node-2", "next"),
+    },
+    {
+      name: "existing link",
+      run: (state: LinkedListState) =>
+        relinkLinkedListPointer(state, "linked-list-node-1", "next", "linked-list-node-2"),
+    },
+  ])("qualifies $name no-op inspection with worst-case ID resolution", ({ run }) => {
+    const state = createLinkedListState({ initialValues: [1, 2] })
+    const [frame] = run(state)
+    expect(frame.phase).toBe("noop")
+    expect(frame.complexity.time).toBe("O(1)")
+    expect(frame.complexity.note).toMatch(/Model:.*O\(1\)/)
+    expect(frame.complexity.note).toMatch(/ID lookup.*O\(n\) worst-case/)
+    expect(frame.complexity.note).toMatch(/no integrity pass/i)
+    expect(frame.state.nodes).toBe(state.nodes)
+  })
+
+  it.each([
+    { name: "traverse", run: traverseLinkedList },
+    { name: "repair", run: repairLinkedListLinks },
+  ])("explains validation and working memory in $name", ({ run }) => {
+    const healthy = createLinkedListState({ initialValues: [1, 2] })
+    const broken = patchNode(healthy, "linked-list-node-1", { nextId: null })
+    for (const frame of [...run(healthy), ...run(broken)]) {
+      expect(frame.complexity.time).toBe("O(n)")
+      expect(frame.complexity.note).toMatch(/validation/i)
+      expect(frame.complexity.note).toContain("O(n) working space")
+    }
+  })
+
+  it("qualifies the idle rewiring model with engine validation and reconstruction", () => {
+    const note = createLinkedListInitialFrame(createLinkedListState()).complexity.note
+    expect(note).toMatch(/Model:.*O\(1\)/)
+    expect(note).toMatch(/Engine:.*validation.*O\(n\)/)
+    expect(note).toMatch(/array/i)
+  })
+})
 
 describe("createLinkedListState", () => {
   it("creates an empty list with null head and tail", () => {
@@ -350,6 +511,44 @@ function nodeSummary(
 ): Array<[string, number, string | null, string | null]> {
   return state.nodes.map((node) => [node.id, node.value, node.prevId, node.nextId])
 }
+
+function structuralSnapshot(state: LinkedListState) {
+  return {
+    nodes: state.nodes.map((node) => ({ ...node })),
+    headId: state.headId,
+    tailId: state.tailId,
+    nextNodeId: state.nextNodeId,
+    nextAddress: state.nextAddress,
+  }
+}
+
+describe("linked list trace frames", () => {
+  it("creates a genuine initial frame without consuming structural counters", () => {
+    const initial = createLinkedListState({ initialValues: [12, 7, 24] })
+    const frame = createLinkedListInitialFrame(initial)
+
+    expect(frame.id).toBe("linked-list-frame-0")
+    expect(frame.operation).toBe("initial")
+    expect(frame.phase).toBe("state")
+    expect(frame.detail).toBe("Initial state before any operation.")
+    expect(frame.feedback).toBe("neutral")
+    expect(frame.highlights).toEqual([])
+    expect(frame.boundary).toBe(true)
+    expect(frame.state.nextFrameId).toBe(1)
+    expect(frame.state.nextNodeId).toBe(initial.nextNodeId)
+    expect(frame.state.nextAddress).toBe(initial.nextAddress)
+    expect(frame.state.nodes).toEqual(initial.nodes)
+    expect(initial.nextFrameId).toBe(0)
+  })
+
+  it("marks only the final frame of an operation as a boundary", () => {
+    const initial = createLinkedListState({ initialValues: [12, 7] })
+    const frames = prependLinkedList(initial, 5)
+
+    expect(frames.map((frame) => frame.boundary)).toEqual([false, true])
+    expect(traverseLinkedList(initial)[0].boundary).toBe(false)
+  })
+})
 
 describe("prependLinkedList", () => {
   it("prepends a node and relinks the old head", () => {
@@ -1031,6 +1230,374 @@ describe("sequential pointer surgery", () => {
       "linked-list-frame-3",
     ])
     expect(finalState(relinked).nextFrameId).toBe(4)
+    expect(checkLinkedListIntegrity(finalState(relinked)).status).toBe("ok")
+  })
+})
+
+describe("traverseLinkedList termination diagnostics", () => {
+  const base = () => createLinkedListState({ initialValues: [1, 2, 3] })
+
+  it.each([
+    {
+      name: "the tail points at the head",
+      state: patchNode(base(), "linked-list-node-3", { nextId: "linked-list-node-1" }),
+      nodeId: "linked-list-node-1",
+      visits: "visited 3 of 3 nodes",
+    },
+    {
+      name: "the tail points at the second node",
+      state: patchNode(base(), "linked-list-node-3", { nextId: "linked-list-node-2" }),
+      nodeId: "linked-list-node-2",
+      visits: "visited 3 of 3 nodes",
+    },
+    {
+      name: "a reachable self-cycle exists",
+      state: patchNode(base(), "linked-list-node-2", { nextId: "linked-list-node-2" }),
+      nodeId: "linked-list-node-2",
+      visits: "visited 2 of 3 nodes",
+    },
+  ])("reports a cycle when $name", ({ state, nodeId, visits }) => {
+    const frames = traverseLinkedList(state)
+    const terminal = frames[frames.length - 1]
+
+    expect(terminal.phase).toBe("complete")
+    expect(terminal.feedback).toBe("warning")
+    expect(terminal.detail).toContain(`cycle at "${nodeId}"`)
+    expect(terminal.detail).toContain(visits)
+    expect(frames.length).toBeLessThanOrEqual(state.nodes.length + 1)
+  })
+
+  it.each([
+    {
+      name: "the last next pointer is dangling",
+      state: patchNode(base(), "linked-list-node-3", { nextId: "linked-list-node-404" }),
+      value: 3,
+    },
+    {
+      name: "an earlier next pointer is dangling",
+      state: patchNode(base(), "linked-list-node-1", { nextId: "linked-list-node-404" }),
+      value: 1,
+    },
+  ])("reports a missing pointer target when $name", ({ state, value }) => {
+    const frames = traverseLinkedList(state)
+    const terminal = frames[frames.length - 1]
+
+    expect(terminal.phase).toBe("complete")
+    expect(terminal.feedback).toBe("warning")
+    expect(terminal.detail).toContain(`stopped at ${value}`)
+    expect(terminal.detail).toContain('references missing node "linked-list-node-404"')
+    expect(terminal.detail).not.toContain("visited all")
+    expect(frames.length).toBeLessThanOrEqual(state.nodes.length + 1)
+  })
+
+  it("reports incomplete traversal when disconnected nodes are unreachable", () => {
+    const state = patchNode(base(), "linked-list-node-1", { nextId: null })
+    const frames = traverseLinkedList(state)
+    const terminal = frames[frames.length - 1]
+
+    expect(terminal.feedback).toBe("warning")
+    expect(terminal.detail).toContain("after visiting 1 of 3 nodes")
+    expect(terminal.detail).not.toContain("visited all")
+    expect(frames.length).toBeLessThanOrEqual(state.nodes.length + 1)
+  })
+
+  it.each([
+    {
+      name: "the head is null",
+      state: { ...base(), headId: null },
+      head: "null",
+    },
+    {
+      name: "the head references a missing node",
+      state: { ...base(), headId: "linked-list-node-404" },
+      head: '"linked-list-node-404"',
+    },
+  ])("reports an invalid starting head when $name", ({ state, head }) => {
+    const frames = traverseLinkedList(state)
+
+    expect(frames).toHaveLength(1)
+    expect(frames[0]).toMatchObject({ phase: "complete", feedback: "warning" })
+    expect(frames[0].detail).toContain(`from head ${head}`)
+    expect(frames[0].detail).toContain("declared head is not in the list")
+    expect(frames[0].detail).not.toContain("visited all")
+  })
+
+  it("walks from an incorrect existing head instead of visual order", () => {
+    const state = { ...base(), headId: "linked-list-node-2" }
+    const frames = traverseLinkedList(state)
+    const terminal = frames[frames.length - 1]
+
+    expect(terminal.feedback).toBe("warning")
+    expect(terminal.detail).toContain("after visiting 2 of 3 nodes")
+    expect(terminal.detail).toContain("Head should be")
+    expect(terminal.detail).not.toContain("visited all")
+    expect(frames.map((frame) => frame.phase)).toEqual(["start", "visit", "complete"])
+    expect(frames[0].highlights).toContainEqual({
+      target: "node",
+      id: "linked-list-node-2",
+      role: "active",
+    })
+  })
+
+  it.each([
+    {
+      name: "the tail is null",
+      state: { ...base(), tailId: null },
+      tail: "null",
+    },
+    {
+      name: "the tail references a missing node",
+      state: { ...base(), tailId: "linked-list-node-404" },
+      tail: '"linked-list-node-404"',
+    },
+    {
+      name: "the tail references the wrong existing node",
+      state: { ...base(), tailId: "linked-list-node-2" },
+      tail: '"linked-list-node-2"',
+    },
+  ])("reports an invalid declared tail when $name", ({ state, tail }) => {
+    const frames = traverseLinkedList(state)
+    const terminal = frames[frames.length - 1]
+
+    expect(terminal.feedback).toBe("warning")
+    expect(terminal.detail).toContain(`declared tail is ${tail}`)
+    expect(terminal.detail).not.toContain("visited all")
+  })
+
+  it.each([
+    {
+      name: "a backward-link mismatch",
+      state: patchNode(base(), "linked-list-node-2", { prevId: null }),
+    },
+    {
+      name: "a duplicate address",
+      state: (() => {
+        const state = base()
+
+        return patchNode(state, "linked-list-node-3", { address: state.nodes[1].address })
+      })(),
+    },
+  ])(
+    "does not report success when forward traversal is complete but $name remains",
+    ({ state }) => {
+      const frames = traverseLinkedList(state)
+      const terminal = frames[frames.length - 1]
+
+      expect(terminal.phase).toBe("complete")
+      expect(terminal.feedback).toBe("warning")
+      expect(terminal.detail).toContain("but the list is still broken")
+      expect(terminal.detail).not.toContain("visited all")
+      expect(frames.length).toBe(state.nodes.length + 1)
+    },
+  )
+
+  it("does not report success when node identities are duplicated", () => {
+    const state: LinkedListState = {
+      nodes: [
+        {
+          id: "linked-list-node-1",
+          value: 1,
+          address: "0x1000",
+          prevId: null,
+          nextId: "linked-list-node-1",
+        },
+        {
+          id: "linked-list-node-1",
+          value: 2,
+          address: "0x1010",
+          prevId: "linked-list-node-1",
+          nextId: null,
+        },
+      ],
+      headId: "linked-list-node-1",
+      tailId: "linked-list-node-1",
+      nextNodeId: 2,
+      nextAddress: 0x1020,
+      nextFrameId: 0,
+    }
+    const frames = traverseLinkedList(state)
+    const terminal = frames[frames.length - 1]
+
+    expect(terminal.feedback).toBe("warning")
+    expect(terminal.detail).toContain("after visiting 1 of 2 nodes")
+    expect(terminal.detail).toContain("appears 2 times")
+    expect(terminal.detail).not.toContain("visited all")
+    expect(frames.length).toBeLessThanOrEqual(state.nodes.length + 1)
+  })
+
+  it("traverses a valid single node", () => {
+    const frames = traverseLinkedList(createLinkedListState({ initialValues: [5] }))
+
+    expect(frames.map((frame) => frame.phase)).toEqual(["start", "complete"])
+    expect(frames[1].feedback).toBe("success")
+    expect(frames[1].detail).toBe("Traversal visited all 1 nodes and reached the tail.")
+  })
+
+  it("reports a single-node self-cycle", () => {
+    const state = patchNode(createLinkedListState({ initialValues: [5] }), "linked-list-node-1", {
+      nextId: "linked-list-node-1",
+    })
+    const frames = traverseLinkedList(state)
+    const terminal = frames[frames.length - 1]
+
+    expect(terminal.feedback).toBe("warning")
+    expect(terminal.detail).toContain('cycle at "linked-list-node-1"')
+    expect(terminal.detail).toContain("visited 1 of 1 nodes")
+    expect(frames.length).toBeLessThanOrEqual(state.nodes.length + 1)
+  })
+
+  it("reports malformed endpoint metadata on an empty list", () => {
+    const state = {
+      ...createLinkedListState(),
+      headId: "linked-list-node-1",
+      tailId: "linked-list-node-1",
+    }
+    const frames = traverseLinkedList(state)
+
+    expect(frames).toHaveLength(1)
+    expect(frames[0]).toMatchObject({ phase: "invalid", feedback: "warning" })
+    expect(frames[0].detail).toContain("invalid endpoints")
+    expect(frames[0].detail).not.toBe("Cannot traverse an empty list.")
+  })
+})
+
+describe("structural mutation integrity guard", () => {
+  const brokenList = () =>
+    finalState(
+      detachLinkedListPointer(
+        createLinkedListState({ initialValues: [1, 2, 3] }),
+        "linked-list-node-2",
+        "next",
+      ),
+    )
+
+  const cyclicList = () =>
+    patchNode(createLinkedListState({ initialValues: [1, 2, 3] }), "linked-list-node-3", {
+      nextId: "linked-list-node-1",
+    })
+
+  const mutations = [
+    {
+      name: "prepend",
+      operation: "prepend",
+      run: (state: LinkedListState) => prependLinkedList(state, 99),
+    },
+    {
+      name: "append",
+      operation: "append",
+      run: (state: LinkedListState) => appendLinkedList(state, 99),
+    },
+    {
+      name: "insert before",
+      operation: "insert-before",
+      run: (state: LinkedListState) => insertLinkedListBefore(state, "linked-list-node-2", 99),
+    },
+    {
+      name: "insert after",
+      operation: "insert-after",
+      run: (state: LinkedListState) => insertLinkedListAfter(state, "linked-list-node-2", 99),
+    },
+    {
+      name: "remove",
+      operation: "remove",
+      run: (state: LinkedListState) => removeLinkedListNode(state, "linked-list-node-2"),
+    },
+  ]
+
+  it.each(mutations)(
+    "rejects $name on broken and cyclic lists without changing structural state",
+    ({ operation, run }) => {
+      for (const state of [brokenList(), cyclicList()]) {
+        const before = structuralSnapshot(state)
+        const nextFrameId = state.nextFrameId
+        const frames = run(state)
+
+        expect(frames).toHaveLength(1)
+        const [rejected] = frames
+        expect(rejected.operation).toBe(operation)
+        expect(rejected.phase).toBe("rejected")
+        expect(rejected.feedback).toBe("error")
+        expect(rejected.detail).toContain(`Cannot perform "${operation}"`)
+        expect(rejected.detail).toContain("must be repaired before structural changes")
+        expect(rejected.state.nodes).toBe(state.nodes)
+        expect(rejected.state.headId).toBe(state.headId)
+        expect(rejected.state.tailId).toBe(state.tailId)
+        expect(rejected.state.nextNodeId).toBe(state.nextNodeId)
+        expect(rejected.state.nextAddress).toBe(state.nextAddress)
+        expect(rejected.state.nextFrameId).toBe(nextFrameId + 1)
+        expect(rejected.boundary).toBe(true)
+        expect(state.nextFrameId).toBe(nextFrameId)
+        expect(structuralSnapshot(state)).toEqual(before)
+        expect(structuralSnapshot(rejected.state)).toEqual(before)
+      }
+    },
+  )
+
+  it("rejects the detached-next insertion reproduction without allocating", () => {
+    const original = createLinkedListState({ initialValues: [1, 2, 3] })
+    const broken = finalState(detachLinkedListPointer(original, "linked-list-node-1", "next"))
+    const nextFrameId = broken.nextFrameId
+    const frames = insertLinkedListAfter(broken, "linked-list-node-1", 9)
+    const [rejected] = frames
+
+    expect(frames).toHaveLength(1)
+    expect(rejected).toMatchObject({ phase: "rejected", feedback: "error" })
+    expect(rejected.state.nodes.map((node) => node.value)).toEqual([1, 2, 3])
+    expect(rejected.state.tailId).toBe("linked-list-node-3")
+    expect(rejected.state.nextNodeId).toBe(broken.nextNodeId)
+    expect(rejected.state.nextAddress).toBe(broken.nextAddress)
+    expect(rejected.state.nextFrameId).toBe(nextFrameId + 1)
+    expect(broken.nextFrameId).toBe(nextFrameId)
+    expect(rejected.state.nodes).toBe(broken.nodes)
+  })
+
+  it("restores insertion after a successful repair", () => {
+    const broken = finalState(
+      detachLinkedListPointer(
+        createLinkedListState({ initialValues: [1, 2, 3] }),
+        "linked-list-node-1",
+        "next",
+      ),
+    )
+    const repaired = finalState(repairLinkedListLinks(broken))
+
+    expect(checkLinkedListIntegrity(repaired).status).toBe("ok")
+
+    const frames = insertLinkedListAfter(repaired, "linked-list-node-1", 9)
+    const next = finalState(frames)
+
+    expect(next.nodes.map((node) => node.value)).toEqual([1, 9, 2, 3])
+    expect(next.tailId).toBe("linked-list-node-3")
+    expect(checkLinkedListIntegrity(next).status).toBe("ok")
+    expect(frames[frames.length - 1].feedback).toBe("success")
+  })
+
+  it.each(mutations)("allows $name after repair", ({ run }) => {
+    const repaired = finalState(repairLinkedListLinks(brokenList()))
+
+    expect(checkLinkedListIntegrity(repaired).status).toBe("ok")
+
+    const frames = run(repaired)
+    const next = finalState(frames)
+
+    expect(frames[frames.length - 1].feedback).toBe("success")
+    expect(checkLinkedListIntegrity(next).status).toBe("ok")
+  })
+
+  it("keeps diagnostic traversal and relink available on an invalid list", () => {
+    const broken = brokenList()
+    const traversal = traverseLinkedList(broken)
+
+    expect(traversal[traversal.length - 1].feedback).toBe("warning")
+    expect(traversal.length).toBeLessThanOrEqual(broken.nodes.length + 1)
+
+    const relinked = relinkLinkedListPointer(
+      broken,
+      "linked-list-node-2",
+      "next",
+      "linked-list-node-3",
+    )
+
     expect(checkLinkedListIntegrity(finalState(relinked)).status).toBe("ok")
   })
 })

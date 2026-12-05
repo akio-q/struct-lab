@@ -6,16 +6,19 @@ import { CircleDashed } from "lucide-react"
 import { QueueCanvas } from "@/components/structures/queue/canvas"
 import {
   clearQueue,
+  createQueueInitialFrame,
   createQueueState,
   dequeueQueue,
   enqueueQueue,
   isQueueEmpty,
   isQueueFull,
   peekQueue,
+  QUEUE_IDLE_COMPLEXITY,
   queueHeadIndex,
   queueHeadItem,
   queueTailIndex,
   queueTailItem,
+  type QueueFrame,
   type QueueState,
 } from "@/components/structures/queue/engine"
 import { ComplexityBadge } from "@/components/structures/shared/complexity-badge"
@@ -30,16 +33,10 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts"
 import { useTracePlayer } from "@/hooks/use-trace-player"
-import type { Complexity, PointerEntry } from "@/lib/structures/types"
+import type { PointerEntry } from "@/lib/structures/types"
 
 const INITIAL_VALUES = [12, 7, 24] as const
 const QUEUE_CAPACITY = 6
-
-const IDLE_COMPLEXITY: Complexity = {
-  time: "O(1)",
-  space: "O(n)",
-  note: "Enqueue, dequeue, and peek are O(1); the queue occupies O(n) space.",
-}
 
 function parseFiniteNumber(input: string): number | null {
   if (input.trim() === "") {
@@ -56,14 +53,20 @@ export interface QueueViewProps {
 }
 
 export function QueueView({ active = true }: QueueViewProps) {
-  const [initialState] = useState<QueueState>(() =>
-    createQueueState({ capacity: QUEUE_CAPACITY, initialValues: INITIAL_VALUES }),
+  const [initialFrame] = useState<QueueFrame>(() =>
+    createQueueInitialFrame(
+      createQueueState({ capacity: QUEUE_CAPACITY, initialValues: INITIAL_VALUES }),
+    ),
   )
   const [valueInput, setValueInput] = useState("42")
   const [inputError, setInputError] = useState<string | null>(null)
   const valueInputRef = useRef<HTMLInputElement>(null)
   const reduceMotion = useReducedMotion()
-  const player = useTracePlayer<QueueState>({ active, autoPlay: !reduceMotion })
+  const player = useTracePlayer<QueueState>({
+    active,
+    autoPlay: !reduceMotion,
+    initialFrames: [initialFrame],
+  })
   useKeyboardShortcuts({
     active,
     speed: player.speed,
@@ -73,11 +76,12 @@ export function QueueView({ active = true }: QueueViewProps) {
     onReset: player.reset,
     onSpeedChange: player.setSpeed,
   })
-  const state = player.frame?.state ?? initialState
+  const state = player.frame?.state ?? initialFrame.state
   const valueId = useId()
   const errorId = useId()
 
-  const complexity = player.frame?.complexity ?? IDLE_COMPLEXITY
+  const complexity = player.frame?.complexity ?? QUEUE_IDLE_COMPLEXITY
+  const canDispatch = player.canDispatch
   const isEmpty = isQueueEmpty(state)
   const isFull = isQueueFull(state)
   const headIndex = queueHeadIndex(state)
@@ -124,7 +128,15 @@ export function QueueView({ active = true }: QueueViewProps) {
     }
   }
 
+  function dispatch(frames: QueueFrame[]): boolean {
+    return player.appendFrames(frames, player.dispatchAuthorization)
+  }
+
   function handleEnqueue() {
+    if (!canDispatch) {
+      return
+    }
+
     const value = parseFiniteNumber(valueInput)
 
     if (value === null) {
@@ -133,23 +145,39 @@ export function QueueView({ active = true }: QueueViewProps) {
       return
     }
 
-    setInputError(null)
-    player.appendFrames(enqueueQueue(state, value))
+    if (dispatch(enqueueQueue(state, value))) {
+      setInputError(null)
+    }
   }
 
   function handleDequeue() {
-    setInputError(null)
-    player.appendFrames(dequeueQueue(state))
+    if (!canDispatch) {
+      return
+    }
+
+    if (dispatch(dequeueQueue(state))) {
+      setInputError(null)
+    }
   }
 
   function handlePeek() {
-    setInputError(null)
-    player.appendFrames(peekQueue(state))
+    if (!canDispatch) {
+      return
+    }
+
+    if (dispatch(peekQueue(state))) {
+      setInputError(null)
+    }
   }
 
   function handleClear() {
-    setInputError(null)
-    player.appendFrames(clearQueue(state))
+    if (!canDispatch) {
+      return
+    }
+
+    if (dispatch(clearQueue(state))) {
+      setInputError(null)
+    }
   }
 
   return (
@@ -235,19 +263,46 @@ export function QueueView({ active = true }: QueueViewProps) {
             ) : null}
 
             <div className="mt-3 flex flex-wrap gap-1.5">
-              <Button type="button" size="sm" onClick={handleEnqueue}>
+              <Button type="button" size="sm" onClick={handleEnqueue} disabled={!canDispatch}>
                 Enqueue
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={handleDequeue}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleDequeue}
+                disabled={!canDispatch}
+              >
                 Dequeue
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={handlePeek}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handlePeek}
+                disabled={!canDispatch}
+              >
                 Peek
               </Button>
-              <Button type="button" size="sm" variant="destructive" onClick={handleClear}>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                onClick={handleClear}
+                disabled={!canDispatch}
+              >
                 Clear
               </Button>
             </div>
+
+            {!canDispatch ? (
+              <p
+                data-testid="operation-availability"
+                className="mt-2 text-[11px] text-muted-foreground"
+              >
+                Finish the current operation to run another.
+              </p>
+            ) : null}
           </div>
         </div>
       </StageFrame>

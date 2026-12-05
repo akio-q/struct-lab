@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   clearStack,
+  createStackInitialFrame,
   createStackState,
   isStackEmpty,
   isStackFull,
@@ -21,6 +22,53 @@ function values(state: StackState): number[] {
 function lastFrame(frames: readonly StackFrame[]): StackFrame {
   return frames[frames.length - 1]
 }
+
+describe("stack educational cost model", () => {
+  it.each([
+    { name: "push", run: pushStack },
+    { name: "pop", run: popStack },
+  ])("separates modeled top operations from copying in $name", ({ run }) => {
+    for (const frame of run(createStackState({ initialValues: [1, 2] }), 3)) {
+      expect(frame.complexity.time).toBe("O(1)")
+      expect(frame.complexity.note).toMatch(/Model:.*O\(1\)/)
+      expect(frame.complexity.note).toMatch(/Engine:.*cop/i)
+      expect(frame.complexity.note).toContain("O(n) time")
+      expect(frame.complexity.note).toContain("O(n) new array space")
+    }
+  })
+
+  it("qualifies idle costs and explains direct-index peek", () => {
+    const state = createStackState({ initialValues: [1, 2] })
+    const note = createStackInitialFrame(state).complexity.note
+    expect(note).toMatch(/Model:.*O\(1\)/)
+    expect(note).toMatch(/Engine:.*O\(n\)/)
+    expect(peekStack(state)[0].complexity.note).toMatch(/direct.*O\(1\)/i)
+  })
+
+  it("keeps rejected and empty operations constant without a copying claim", () => {
+    const empty = createStackState()
+    const full = createStackState({ capacity: 1, initialValues: [1] })
+    for (const frame of [
+      pushStack(full, 2)[0],
+      popStack(empty)[0],
+      peekStack(empty)[0],
+      clearStack(empty)[0],
+    ]) {
+      expect(frame.complexity.time).toBe("O(1)")
+      expect(frame.complexity.note).not.toMatch(/copy|new array|O\(n\)/i)
+    }
+  })
+
+  it("separates per-item clear from reference reset, highlights and retained history", () => {
+    for (const frame of clearStack(createStackState({ initialValues: [1, 2] }))) {
+      expect(frame.complexity.time).toBe("O(n)")
+      expect(frame.complexity.note).toMatch(/per-item.*O\(n\)/i)
+      expect(frame.complexity.note).toMatch(/reference.*O\(1\)/i)
+      expect(frame.complexity.note).toMatch(/highlights.*O\(n\)/i)
+      expect(frame.complexity.note).toMatch(/history.*keep|history.*retain/i)
+    }
+  })
+})
 
 describe("createStackState", () => {
   it("creates an empty stack with the default capacity", () => {
@@ -80,6 +128,31 @@ describe("createStackState", () => {
 })
 
 describe("stack trace frames", () => {
+  it("creates a genuine initial frame without consuming structural counters", () => {
+    const initial = createStackState({ initialValues: [1, 2, 3] })
+    const frame = createStackInitialFrame(initial)
+
+    expect(frame.id).toBe("stack-frame-0")
+    expect(frame.operation).toBe("initial")
+    expect(frame.phase).toBe("state")
+    expect(frame.detail).toBe("Initial state before any operation.")
+    expect(frame.feedback).toBe("neutral")
+    expect(frame.highlights).toEqual([])
+    expect(frame.boundary).toBe(true)
+    expect(frame.state.nextFrameId).toBe(1)
+    expect(frame.state.nextItemId).toBe(initial.nextItemId)
+    expect(frame.state.items).toEqual(initial.items)
+    expect(initial.nextFrameId).toBe(0)
+  })
+
+  it("marks only the final frame of an operation as a boundary", () => {
+    const initial = createStackState({ initialValues: [1, 2, 3] })
+    const frames = pushStack(initial, 4)
+
+    expect(frames.map((frame) => frame.boundary)).toEqual([false, true])
+    expect(peekStack(initial)[0].boundary).toBe(true)
+  })
+
   it("uses sequential frame ids and advances the frame counter", () => {
     const initial = createStackState({ initialValues: [1, 2, 3] })
     const frames = pushStack(initial, 4)
@@ -141,6 +214,8 @@ describe("pushStack", () => {
     expect(overflow[0].highlights).toEqual([{ target: "slot", id: stackSlotId(1), role: "active" }])
     expect(values(overflow[0].state)).toEqual([1, 2])
     expect(overflow[0].state.capacity).toBe(2)
+    expect(overflow[0].boundary).toBe(true)
+    expect(filled.nextFrameId).toBe(2)
   })
 
   it("does not reuse item ids after a pop", () => {
@@ -155,13 +230,16 @@ describe("pushStack", () => {
 
 describe("popStack", () => {
   it("reports underflow on an empty stack", () => {
-    const frames = popStack(createStackState())
+    const initial = createStackState()
+    const frames = popStack(initial)
 
     expect(frames).toHaveLength(1)
     expect(frames[0].phase).toBe("underflow")
     expect(frames[0].feedback).toBe("error")
     expect(frames[0].complexity.time).toBe("O(1)")
     expect(frames[0].detail).toBe("Cannot pop from an empty stack.")
+    expect(frames[0].boundary).toBe(true)
+    expect(initial.nextFrameId).toBe(0)
   })
 
   it("reads and removes the top item", () => {
@@ -215,12 +293,15 @@ describe("peekStack", () => {
   })
 
   it("reports underflow on an empty stack", () => {
-    const frames = peekStack(createStackState())
+    const initial = createStackState()
+    const frames = peekStack(initial)
 
     expect(frames).toHaveLength(1)
     expect(frames[0].phase).toBe("underflow")
     expect(frames[0].feedback).toBe("error")
     expect(frames[0].detail).toBe("Cannot peek an empty stack.")
+    expect(frames[0].boundary).toBe(true)
+    expect(initial.nextFrameId).toBe(0)
   })
 })
 
@@ -239,11 +320,14 @@ describe("clearStack", () => {
   })
 
   it("warns when the stack is already empty", () => {
-    const frames = clearStack(createStackState())
+    const initial = createStackState()
+    const frames = clearStack(initial)
 
     expect(frames).toHaveLength(1)
     expect(frames[0].phase).toBe("noop")
     expect(frames[0].feedback).toBe("warning")
+    expect(frames[0].boundary).toBe(true)
+    expect(initial.nextFrameId).toBe(0)
   })
 })
 

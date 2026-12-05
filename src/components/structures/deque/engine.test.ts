@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   clearDeque,
+  createDequeInitialFrame,
   createDequeState,
   dequeBackIndex,
   dequeBackItem,
@@ -26,6 +27,70 @@ function values(state: DequeState): number[] {
 function lastFrame(frames: readonly DequeFrame[]): DequeFrame {
   return frames[frames.length - 1]
 }
+
+describe("deque educational cost model", () => {
+  it.each([
+    { name: "push front", run: pushFrontDeque },
+    { name: "push back", run: pushBackDeque },
+    { name: "pop front", run: popFrontDeque },
+    { name: "pop back", run: popBackDeque },
+  ])("separates modeled end operations from copying in $name", ({ run }) => {
+    const state = createDequeState({ initialValues: [1, 2, 3] })
+    for (const frame of run(state, 4)) {
+      expect(frame.complexity.time).toBe("O(1)")
+      expect(frame.complexity.note).toMatch(/Model:.*O\(1\)/)
+      expect(frame.complexity.note).toMatch(/Engine:.*cop/i)
+      expect(frame.complexity.note).toContain("O(n) time")
+      expect(frame.complexity.note).toContain("O(n) new array space")
+      expect(frame.complexity.note).toMatch(/recentering.*presentation/i)
+    }
+  })
+
+  it.each([
+    { name: "peek front", run: peekFrontDeque },
+    { name: "peek back", run: peekBackDeque },
+  ])("explains direct-index peek in $name", ({ run }) => {
+    const state = createDequeState({ initialValues: [1, 2] })
+    const frame = run(state)[0]
+    expect(frame.complexity.time).toBe("O(1)")
+    expect(frame.complexity.note).toMatch(/direct.*O\(1\)/i)
+    expect(frame.state.items).toBe(state.items)
+  })
+
+  it("qualifies the idle model with actual copying costs", () => {
+    const note = createDequeInitialFrame(createDequeState()).complexity.note
+    expect(note).toMatch(/Model:.*O\(1\)/)
+    expect(note).toMatch(/Engine:.*O\(n\)/)
+    expect(note).toMatch(/peek.*O\(1\)/i)
+  })
+
+  it("does not claim copying on overflow, underflow or empty clear", () => {
+    const empty = createDequeState()
+    const full = createDequeState({ capacity: 1, initialValues: [1] })
+    for (const frame of [
+      pushFrontDeque(full, 2)[0],
+      pushBackDeque(full, 2)[0],
+      popFrontDeque(empty)[0],
+      popBackDeque(empty)[0],
+      peekFrontDeque(empty)[0],
+      peekBackDeque(empty)[0],
+      clearDeque(empty)[0],
+    ]) {
+      expect(frame.complexity.time).toBe("O(1)")
+      expect(frame.complexity.note).not.toMatch(/copy|new array|O\(n\)/i)
+    }
+  })
+
+  it("separates per-item clear from reference reset, highlights and retained history", () => {
+    for (const frame of clearDeque(createDequeState({ initialValues: [1, 2] }))) {
+      expect(frame.complexity.time).toBe("O(n)")
+      expect(frame.complexity.note).toMatch(/per-item.*O\(n\)/i)
+      expect(frame.complexity.note).toMatch(/reference.*O\(1\)/i)
+      expect(frame.complexity.note).toMatch(/highlights.*O\(n\)/i)
+      expect(frame.complexity.note).toMatch(/history.*keep|history.*retain/i)
+    }
+  })
+})
 
 describe("createDequeState", () => {
   it("creates an empty deque with the default capacity", () => {
@@ -90,6 +155,31 @@ describe("createDequeState", () => {
 })
 
 describe("deque trace frames", () => {
+  it("creates a genuine initial frame without consuming structural counters", () => {
+    const initial = createDequeState({ initialValues: [1, 2, 3] })
+    const frame = createDequeInitialFrame(initial)
+
+    expect(frame.id).toBe("deque-frame-0")
+    expect(frame.operation).toBe("initial")
+    expect(frame.phase).toBe("state")
+    expect(frame.detail).toBe("Initial state before any operation.")
+    expect(frame.feedback).toBe("neutral")
+    expect(frame.highlights).toEqual([])
+    expect(frame.boundary).toBe(true)
+    expect(frame.state.nextFrameId).toBe(1)
+    expect(frame.state.nextItemId).toBe(initial.nextItemId)
+    expect(frame.state.items).toEqual(initial.items)
+    expect(initial.nextFrameId).toBe(0)
+  })
+
+  it("marks only the final frame of an operation as a boundary", () => {
+    const initial = createDequeState({ initialValues: [1, 2, 3] })
+    const frames = pushBackDeque(initial, 4)
+
+    expect(frames.map((frame) => frame.boundary)).toEqual([false, true])
+    expect(peekFrontDeque(initial)[0].boundary).toBe(true)
+  })
+
   it("uses sequential frame ids and advances the frame counter", () => {
     const initial = createDequeState({ initialValues: [1, 2, 3] })
     const frames = pushBackDeque(initial, 4)
@@ -153,6 +243,8 @@ describe("pushFrontDeque", () => {
     expect(overflow[0].highlights).toEqual([{ target: "slot", id: dequeSlotId(0), role: "active" }])
     expect(values(overflow[0].state)).toEqual([2, 1])
     expect(overflow[0].state.capacity).toBe(2)
+    expect(overflow[0].boundary).toBe(true)
+    expect(filled.nextFrameId).toBe(2)
   })
 })
 
@@ -184,6 +276,8 @@ describe("pushBackDeque", () => {
     expect(overflow[0].detail).toContain("cannot push 3 to the back")
     expect(overflow[0].highlights).toEqual([{ target: "slot", id: dequeSlotId(1), role: "active" }])
     expect(values(overflow[0].state)).toEqual([1, 2])
+    expect(overflow[0].boundary).toBe(true)
+    expect(initial.nextFrameId).toBe(0)
   })
 
   it("does not reuse item ids after a pop", () => {
@@ -198,13 +292,16 @@ describe("pushBackDeque", () => {
 
 describe("popFrontDeque", () => {
   it("reports underflow on an empty deque", () => {
-    const frames = popFrontDeque(createDequeState())
+    const initial = createDequeState()
+    const frames = popFrontDeque(initial)
 
     expect(frames).toHaveLength(1)
     expect(frames[0].phase).toBe("underflow")
     expect(frames[0].feedback).toBe("error")
     expect(frames[0].complexity.time).toBe("O(1)")
     expect(frames[0].detail).toBe("Cannot pop from the front of an empty deque.")
+    expect(frames[0].boundary).toBe(true)
+    expect(initial.nextFrameId).toBe(0)
   })
 
   it("reads and removes the front item", () => {
@@ -249,12 +346,15 @@ describe("popFrontDeque", () => {
 
 describe("popBackDeque", () => {
   it("reports underflow on an empty deque", () => {
-    const frames = popBackDeque(createDequeState())
+    const initial = createDequeState()
+    const frames = popBackDeque(initial)
 
     expect(frames).toHaveLength(1)
     expect(frames[0].phase).toBe("underflow")
     expect(frames[0].feedback).toBe("error")
     expect(frames[0].detail).toBe("Cannot pop from the back of an empty deque.")
+    expect(frames[0].boundary).toBe(true)
+    expect(initial.nextFrameId).toBe(0)
   })
 
   it("reads and removes the back item", () => {
@@ -318,12 +418,15 @@ describe("peekFrontDeque", () => {
   })
 
   it("reports underflow on an empty deque", () => {
-    const frames = peekFrontDeque(createDequeState())
+    const initial = createDequeState()
+    const frames = peekFrontDeque(initial)
 
     expect(frames).toHaveLength(1)
     expect(frames[0].phase).toBe("underflow")
     expect(frames[0].feedback).toBe("error")
     expect(frames[0].detail).toBe("Cannot peek the front of an empty deque.")
+    expect(frames[0].boundary).toBe(true)
+    expect(initial.nextFrameId).toBe(0)
   })
 })
 
@@ -350,12 +453,15 @@ describe("peekBackDeque", () => {
   })
 
   it("reports underflow on an empty deque", () => {
-    const frames = peekBackDeque(createDequeState())
+    const initial = createDequeState()
+    const frames = peekBackDeque(initial)
 
     expect(frames).toHaveLength(1)
     expect(frames[0].phase).toBe("underflow")
     expect(frames[0].feedback).toBe("error")
     expect(frames[0].detail).toBe("Cannot peek the back of an empty deque.")
+    expect(frames[0].boundary).toBe(true)
+    expect(initial.nextFrameId).toBe(0)
   })
 })
 
@@ -374,11 +480,14 @@ describe("clearDeque", () => {
   })
 
   it("warns when the deque is already empty", () => {
-    const frames = clearDeque(createDequeState())
+    const initial = createDequeState()
+    const frames = clearDeque(initial)
 
     expect(frames).toHaveLength(1)
     expect(frames[0].phase).toBe("noop")
     expect(frames[0].feedback).toBe("warning")
+    expect(frames[0].boundary).toBe(true)
+    expect(initial.nextFrameId).toBe(0)
   })
 })
 
