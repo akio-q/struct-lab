@@ -75,6 +75,8 @@ describe("registration through the typed API client", () => {
     ["long name", "a".repeat(201), "G1"],
     ["long group", "Ada", "b".repeat(51)],
     ["large JSON", "名".repeat(4096), "G1"],
+    ["invisible-only fullName", "\u200D", "G1"],
+    ["bidi-controlled group", "Sample Student", "G\u202E1"],
   ])("never fetches for invalid input: %s", async (_label, fullName, group) => {
     render(<RegistrationForm />)
     fillForm(fullName, group)

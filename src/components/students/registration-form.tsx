@@ -23,9 +23,13 @@ import {
   FULL_NAME_MAX_LENGTH,
   FULL_NAME_REQUIRED_MESSAGE,
   FULL_NAME_TOO_LONG_MESSAGE,
+  FULL_NAME_UNSUPPORTED_CHARACTERS_MESSAGE,
+  FULL_NAME_VISIBLE_CHARACTERS_MESSAGE,
   GROUP_MAX_LENGTH,
   GROUP_REQUIRED_MESSAGE,
   GROUP_TOO_LONG_MESSAGE,
+  GROUP_UNSUPPORTED_CHARACTERS_MESSAGE,
+  GROUP_VISIBLE_CHARACTERS_MESSAGE,
   validateStudentRegistration,
   type StudentRegistrationErrors,
 } from "@/lib/students/validation"
@@ -52,8 +56,14 @@ type RegistrationNotice =
 const SERVER_FIELD_ERRORS: Readonly<Record<string, StudentRegistrationErrors>> = {
   "fullName must be a non-empty string": { fullName: FULL_NAME_REQUIRED_MESSAGE },
   "fullName must be at most 200 characters": { fullName: FULL_NAME_TOO_LONG_MESSAGE },
+  "fullName contains unsupported characters": {
+    fullName: FULL_NAME_UNSUPPORTED_CHARACTERS_MESSAGE,
+  },
+  "fullName must contain visible characters": { fullName: FULL_NAME_VISIBLE_CHARACTERS_MESSAGE },
   "group must be a non-empty string": { group: GROUP_REQUIRED_MESSAGE },
   "group must be at most 50 characters": { group: GROUP_TOO_LONG_MESSAGE },
+  "group contains unsupported characters": { group: GROUP_UNSUPPORTED_CHARACTERS_MESSAGE },
+  "group must contain visible characters": { group: GROUP_VISIBLE_CHARACTERS_MESSAGE },
 }
 
 const AMBIGUOUS_NOTICE: RegistrationNotice = {

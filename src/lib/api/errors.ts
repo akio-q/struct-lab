@@ -23,7 +23,7 @@ export interface ApiErrorOptions {
   readonly retryAfterMs?: RetryAfterMs
 }
 
-/** Messages returned by the deployed backend, as documented in its API contract. */
+/** Recognized backend messages documented in the API contract. */
 const KNOWN_SERVER_MESSAGES: ReadonlySet<string> = new Set([
   "Content-Type must be application/json",
   "Request body must be at most 4096 bytes",
@@ -32,8 +32,12 @@ const KNOWN_SERVER_MESSAGES: ReadonlySet<string> = new Set([
   "Request body must be a JSON object",
   "fullName must be a non-empty string",
   "fullName must be at most 200 characters",
+  "fullName contains unsupported characters",
+  "fullName must contain visible characters",
   "group must be a non-empty string",
   "group must be at most 50 characters",
+  "group contains unsupported characters",
+  "group must contain visible characters",
   "limit must be an integer between 1 and 100",
   "cursor must not be empty",
   "cursor is invalid",

@@ -46,8 +46,16 @@ Production-origin CORS passed for the observed HTTP 401 only. Its `Access-Contro
 
 The two systems have separate jobs:
 
-- **GitHub Actions** (`.github/workflows/ci.yml`) runs the **Quality gate** on every pull request and push to `main`: lint, typecheck, unit tests, formatting, and a production build. It never deploys.
+- **GitHub Actions** ([CI workflow](../.github/workflows/ci.yml)) runs the required **Quality gate** for pull requests targeting `main`, pushes to `main`, and manual runs. It installs dependencies with `pnpm install --frozen-lockfile`, then runs lint, typecheck, unit tests, formatting, a production build, and Chromium E2E. It never deploys.
 - **Vercel** builds and hosts the result of each branch.
+
+After installing Chromium and its system dependencies, the CI job runs:
+
+```bash
+pnpm test:e2e --project=chromium --global-timeout=600000 --fail-on-flaky-tests
+```
+
+Playwright has a 10-minute global timeout within the 12-minute E2E step and the 20-minute Quality gate job. A test that passes only on retry still fails the gate.
 
 Keep both green. CI is the required branch protection check; Vercel preview failures are visible on the pull request but do not replace the quality gate.
 
@@ -75,7 +83,9 @@ For a future separately approved Production deployment and smoke check:
 3. Confirm `?structure=linked-list` deep links resolve.
 4. Check the browser console for hydration errors.
 
-Playwright does not run on Vercel; the end-to-end suite remains a local phase-checkpoint gate. For a local production check:
+Use the same Chromium project, timeout, and flaky-test flags for local phase-checkpoint verification with the guarded local test server. A local pass does not replace the required GitHub Actions result for the revision under review. Playwright does not run on Vercel, and live deployment acceptance requires separate authorization.
+
+For a local production-build smoke check:
 
 ```powershell
 pnpm build
