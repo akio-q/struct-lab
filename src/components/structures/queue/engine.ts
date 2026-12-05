@@ -26,7 +26,7 @@ const MIN_CAPACITY = 1
 export const QUEUE_IDLE_COMPLEXITY: Complexity = {
   time: "O(1)",
   space: "O(n)",
-  note: "Enqueue, dequeue, and peek are O(1); the queue occupies O(n) space.",
+  note: "Model: Enqueue, dequeue, and peek are O(1). Engine: successful enqueue/dequeue copy references in O(n) time with O(n) new array space; direct-index peek is O(1). Rail recentering is presentation only.",
 }
 
 function itemId(index: number): string {
@@ -175,6 +175,9 @@ export function enqueueQueue(state: QueueState, value: number): QueueFrame[] {
     items: [...state.items, item],
     nextItemId: state.nextItemId + 1,
   }
+  const complexity = constantTime(
+    "Model: enqueue adds an item at the tail in O(1). Engine: spread copies references in O(n) time with O(n) new array space. Rail recentering is presentation only.",
+  )
 
   return buildFrames(state, [
     {
@@ -182,7 +185,7 @@ export function enqueueQueue(state: QueueState, value: number): QueueFrame[] {
       operation,
       phase: "write",
       detail: `Enqueue ${value} at index ${index}.`,
-      complexity: constantTime("Enqueue appends one item at the tail of the queue."),
+      complexity,
       highlights: [
         { target: "item", id: item.id, role: "insert" },
         { target: "slot", id: queueSlotId(index), role: "insert" },
@@ -194,7 +197,7 @@ export function enqueueQueue(state: QueueState, value: number): QueueFrame[] {
       operation,
       phase: "complete",
       detail: `Enqueued ${value}; head is index 0, tail is index ${index}, size ${nextState.items.length} of ${nextState.capacity}.`,
-      complexity: constantTime("Enqueue appends one item at the tail of the queue."),
+      complexity,
       highlights: [{ target: "item", id: item.id, role: "active" }],
       feedback: "success",
     },
@@ -220,6 +223,9 @@ export function dequeueQueue(state: QueueState): QueueFrame[] {
   const item = state.items[0]
   const nextState: QueueState = { ...state, items: state.items.slice(1) }
   const newHead = nextState.items[0]
+  const complexity = constantTime(
+    "Model: dequeue removes the head in O(1). Engine: slice copies remaining references in O(n) time with O(n) new array space. Rail recentering is presentation only.",
+  )
 
   return buildFrames(state, [
     {
@@ -227,7 +233,7 @@ export function dequeueQueue(state: QueueState): QueueFrame[] {
       operation,
       phase: "read",
       detail: `Read the head item at index 0: ${item.value}.`,
-      complexity: constantTime("Dequeue removes the head item in constant time."),
+      complexity,
       highlights: [
         { target: "item", id: item.id, role: "remove" },
         { target: "slot", id: queueSlotId(0), role: "remove" },
@@ -241,7 +247,7 @@ export function dequeueQueue(state: QueueState): QueueFrame[] {
       detail: newHead
         ? `Dequeued ${item.value}; head is index 0, tail is index ${nextState.items.length - 1}, size ${nextState.items.length} of ${nextState.capacity}.`
         : `Dequeued ${item.value}; the queue is empty.`,
-      complexity: constantTime("Dequeue removes the head item in constant time."),
+      complexity,
       highlights: newHead ? [{ target: "item", id: newHead.id, role: "active" }] : [],
       feedback: "success",
     },
@@ -258,7 +264,7 @@ export function peekQueue(state: QueueState): QueueFrame[] {
         operation,
         phase: "underflow",
         detail: "Cannot peek an empty queue.",
-        complexity: constantTime("Peek checks the size and reads the head item."),
+        complexity: constantTime("An empty peek checks the size in O(1); no item is read."),
         feedback: "error",
       },
     ])
@@ -272,7 +278,9 @@ export function peekQueue(state: QueueState): QueueFrame[] {
       operation,
       phase: "peek",
       detail: `Head is index 0: ${item.value}.`,
-      complexity: constantTime("Peek reads the head item without removing it."),
+      complexity: constantTime(
+        "Peek reads the head by direct indexing in O(1); the item array is unchanged.",
+      ),
       highlights: [
         { target: "item", id: item.id, role: "active" },
         { target: "slot", id: queueSlotId(0), role: "active" },
@@ -292,13 +300,18 @@ export function clearQueue(state: QueueState): QueueFrame[] {
         operation,
         phase: "noop",
         detail: "The queue is already empty.",
-        complexity: constantTime("Clearing checks the size before releasing slots."),
+        complexity: constantTime(
+          "Empty clear checks the size in O(1) and leaves the array unchanged.",
+        ),
         feedback: "warning",
       },
     ])
   }
 
   const nextState: QueueState = { ...state, items: [] }
+  const complexity = linearTime(
+    "Model: per-item removal takes O(n). Engine: resetting the array reference is O(1); removal highlights take O(n). Retained history can keep previous items.",
+  )
 
   return buildFrames(state, [
     {
@@ -306,7 +319,7 @@ export function clearQueue(state: QueueState): QueueFrame[] {
       operation,
       phase: "release",
       detail: `Release ${state.items.length} occupied slots.`,
-      complexity: linearTime("Clearing releases every occupied slot."),
+      complexity,
       highlights: state.items.map<Highlight>((item) => ({
         target: "item",
         id: item.id,
@@ -319,7 +332,7 @@ export function clearQueue(state: QueueState): QueueFrame[] {
       operation,
       phase: "reset",
       detail: `Cleared the queue; capacity ${nextState.capacity} is unchanged.`,
-      complexity: linearTime("Clearing releases every occupied slot."),
+      complexity,
       feedback: "success",
     },
   ])

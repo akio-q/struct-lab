@@ -25,6 +25,59 @@ function lastFrame(frames: readonly QueueFrame[]): QueueFrame {
   return frames[frames.length - 1]
 }
 
+describe("queue educational cost model", () => {
+  it.each([
+    { name: "enqueue", run: enqueueQueue },
+    { name: "dequeue", run: dequeueQueue },
+  ])("separates modeled end operations from copying in $name", ({ run }) => {
+    const state = createQueueState({ initialValues: [1, 2, 3] })
+    for (const frame of run(state, 4)) {
+      expect(frame.complexity.time).toBe("O(1)")
+      expect(frame.complexity.note).toMatch(/Model:.*O\(1\)/)
+      expect(frame.complexity.note).toMatch(/Engine:.*cop/i)
+      expect(frame.complexity.note).toContain("O(n) time")
+      expect(frame.complexity.note).toContain("O(n) new array space")
+      expect(frame.complexity.note).toMatch(/recentering.*presentation/i)
+    }
+  })
+
+  it("explains direct-index peek and the idle model without hiding copying", () => {
+    const state = createQueueState({ initialValues: [1, 2] })
+    const peek = peekQueue(state)[0]
+    expect(peek.complexity.time).toBe("O(1)")
+    expect(peek.complexity.note).toMatch(/direct.*O\(1\)/i)
+    expect(peek.state.items).toBe(state.items)
+    const idle = createQueueInitialFrame(state).complexity.note
+    expect(idle).toMatch(/Model:.*O\(1\)/)
+    expect(idle).toMatch(/Engine:.*O\(n\)/)
+    expect(idle).toMatch(/peek.*O\(1\)/i)
+  })
+
+  it("does not claim copying on overflow, underflow or empty clear", () => {
+    const empty = createQueueState()
+    const full = createQueueState({ capacity: 1, initialValues: [1] })
+    for (const frame of [
+      enqueueQueue(full, 2)[0],
+      dequeueQueue(empty)[0],
+      peekQueue(empty)[0],
+      clearQueue(empty)[0],
+    ]) {
+      expect(frame.complexity.time).toBe("O(1)")
+      expect(frame.complexity.note).not.toMatch(/copy|new array|O\(n\)/i)
+    }
+  })
+
+  it("separates per-item clear from reference reset, highlights and retained history", () => {
+    for (const frame of clearQueue(createQueueState({ initialValues: [1, 2] }))) {
+      expect(frame.complexity.time).toBe("O(n)")
+      expect(frame.complexity.note).toMatch(/per-item.*O\(n\)/i)
+      expect(frame.complexity.note).toMatch(/reference.*O\(1\)/i)
+      expect(frame.complexity.note).toMatch(/highlights.*O\(n\)/i)
+      expect(frame.complexity.note).toMatch(/history.*keep|history.*retain/i)
+    }
+  })
+})
+
 describe("createQueueState", () => {
   it("creates an empty queue with the default capacity", () => {
     const state = createQueueState()

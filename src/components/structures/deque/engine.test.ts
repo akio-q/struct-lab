@@ -28,6 +28,70 @@ function lastFrame(frames: readonly DequeFrame[]): DequeFrame {
   return frames[frames.length - 1]
 }
 
+describe("deque educational cost model", () => {
+  it.each([
+    { name: "push front", run: pushFrontDeque },
+    { name: "push back", run: pushBackDeque },
+    { name: "pop front", run: popFrontDeque },
+    { name: "pop back", run: popBackDeque },
+  ])("separates modeled end operations from copying in $name", ({ run }) => {
+    const state = createDequeState({ initialValues: [1, 2, 3] })
+    for (const frame of run(state, 4)) {
+      expect(frame.complexity.time).toBe("O(1)")
+      expect(frame.complexity.note).toMatch(/Model:.*O\(1\)/)
+      expect(frame.complexity.note).toMatch(/Engine:.*cop/i)
+      expect(frame.complexity.note).toContain("O(n) time")
+      expect(frame.complexity.note).toContain("O(n) new array space")
+      expect(frame.complexity.note).toMatch(/recentering.*presentation/i)
+    }
+  })
+
+  it.each([
+    { name: "peek front", run: peekFrontDeque },
+    { name: "peek back", run: peekBackDeque },
+  ])("explains direct-index peek in $name", ({ run }) => {
+    const state = createDequeState({ initialValues: [1, 2] })
+    const frame = run(state)[0]
+    expect(frame.complexity.time).toBe("O(1)")
+    expect(frame.complexity.note).toMatch(/direct.*O\(1\)/i)
+    expect(frame.state.items).toBe(state.items)
+  })
+
+  it("qualifies the idle model with actual copying costs", () => {
+    const note = createDequeInitialFrame(createDequeState()).complexity.note
+    expect(note).toMatch(/Model:.*O\(1\)/)
+    expect(note).toMatch(/Engine:.*O\(n\)/)
+    expect(note).toMatch(/peek.*O\(1\)/i)
+  })
+
+  it("does not claim copying on overflow, underflow or empty clear", () => {
+    const empty = createDequeState()
+    const full = createDequeState({ capacity: 1, initialValues: [1] })
+    for (const frame of [
+      pushFrontDeque(full, 2)[0],
+      pushBackDeque(full, 2)[0],
+      popFrontDeque(empty)[0],
+      popBackDeque(empty)[0],
+      peekFrontDeque(empty)[0],
+      peekBackDeque(empty)[0],
+      clearDeque(empty)[0],
+    ]) {
+      expect(frame.complexity.time).toBe("O(1)")
+      expect(frame.complexity.note).not.toMatch(/copy|new array|O\(n\)/i)
+    }
+  })
+
+  it("separates per-item clear from reference reset, highlights and retained history", () => {
+    for (const frame of clearDeque(createDequeState({ initialValues: [1, 2] }))) {
+      expect(frame.complexity.time).toBe("O(n)")
+      expect(frame.complexity.note).toMatch(/per-item.*O\(n\)/i)
+      expect(frame.complexity.note).toMatch(/reference.*O\(1\)/i)
+      expect(frame.complexity.note).toMatch(/highlights.*O\(n\)/i)
+      expect(frame.complexity.note).toMatch(/history.*keep|history.*retain/i)
+    }
+  })
+})
+
 describe("createDequeState", () => {
   it("creates an empty deque with the default capacity", () => {
     const state = createDequeState()

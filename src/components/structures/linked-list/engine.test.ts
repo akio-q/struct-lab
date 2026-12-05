@@ -42,6 +42,166 @@ function integrityCodes(state: LinkedListState): string[] {
   return checkLinkedListIntegrity(state).issues.map((issue) => issue.code)
 }
 
+describe("linked list educational cost model", () => {
+  const structural = [
+    { name: "prepend", run: (state: LinkedListState) => prependLinkedList(state, 4) },
+    { name: "append", run: (state: LinkedListState) => appendLinkedList(state, 4) },
+    {
+      name: "insert before",
+      run: (state: LinkedListState) => insertLinkedListBefore(state, "linked-list-node-2", 4),
+    },
+    {
+      name: "insert after",
+      run: (state: LinkedListState) => insertLinkedListAfter(state, "linked-list-node-2", 4),
+    },
+    {
+      name: "remove",
+      run: (state: LinkedListState) => removeLinkedListNode(state, "linked-list-node-2"),
+    },
+  ]
+
+  it.each(structural)(
+    "separates $name rewiring from validation and array reconstruction",
+    ({ name, run }) => {
+      for (const frame of run(createLinkedListState({ initialValues: [1, 2, 3] }))) {
+        const note = frame.complexity.note
+        expect(frame.complexity.time).toBe("O(1)")
+        expect(note).toMatch(/Model:.*O\(1\)/)
+        expect(note).toMatch(/validation.*O\(n\) time.*O\(n\) working space/i)
+        expect(note).toMatch(/expected O\(1\) Map\/Set/)
+        expect(note).toMatch(/array.*O\(n\) time.*O\(n\) new array space/i)
+        if (name === "prepend" || name === "append") expect(note).not.toMatch(/lookup|search/i)
+        else expect(note).toMatch(/ID\/index lookup.*O\(n\)/)
+      }
+    },
+  )
+
+  it.each(structural)(
+    "identifies validation as the measured action when $name is rejected",
+    ({ run }) => {
+      const broken = patchNode(
+        createLinkedListState({ initialValues: [1, 2] }),
+        "linked-list-node-1",
+        { nextId: null },
+      )
+      const [frame] = run(broken)
+      expect(frame.phase).toBe("rejected")
+      expect(frame.complexity.time).toBe("O(n)")
+      expect(frame.complexity.note).toMatch(/measures.*validation/i)
+      expect(frame.complexity.note).toContain("O(n) working space")
+      expect(frame.state.nodes).toBe(broken.nodes)
+      expect(frame.state.nextNodeId).toBe(broken.nextNodeId)
+      expect(frame.state.nextAddress).toBe(broken.nextAddress)
+    },
+  )
+
+  it.each([
+    {
+      name: "insert before",
+      structural: true,
+      run: (state: LinkedListState) => insertLinkedListBefore(state, "missing", 4),
+    },
+    {
+      name: "insert after",
+      structural: true,
+      run: (state: LinkedListState) => insertLinkedListAfter(state, "missing", 4),
+    },
+    {
+      name: "remove",
+      structural: true,
+      run: (state: LinkedListState) => removeLinkedListNode(state, "missing"),
+    },
+    {
+      name: "detach source",
+      structural: false,
+      run: (state: LinkedListState) => detachLinkedListPointer(state, "missing", "next"),
+    },
+    {
+      name: "relink source",
+      structural: false,
+      run: (state: LinkedListState) =>
+        relinkLinkedListPointer(state, "missing", "next", "linked-list-node-1"),
+    },
+    {
+      name: "relink target",
+      structural: false,
+      run: (state: LinkedListState) =>
+        relinkLinkedListPointer(state, "linked-list-node-1", "next", "missing"),
+    },
+  ])("measures actual missing-node lookup for $name", ({ structural, run }) => {
+    const state = createLinkedListState({ initialValues: [1, 2] })
+    const [frame] = run(state)
+    expect(frame.phase).toBe("missing")
+    expect(frame.complexity.time).toBe("O(n)")
+    expect(frame.complexity.note).toMatch(/measures.*ID lookup/i)
+    expect(frame.complexity.note).toMatch(/no links change/i)
+    if (structural) expect(frame.complexity.note).toMatch(/preceding.*validation.*O\(n\)/i)
+    else expect(frame.complexity.note).not.toMatch(/preceding.*validation/i)
+    expect(frame.state.nodes).toBe(state.nodes)
+  })
+
+  it.each([
+    {
+      name: "detach",
+      run: (state: LinkedListState) => detachLinkedListPointer(state, "linked-list-node-1", "next"),
+    },
+    {
+      name: "relink",
+      run: (state: LinkedListState) =>
+        relinkLinkedListPointer(state, "linked-list-node-1", "next", "linked-list-node-3"),
+    },
+  ])("separates $name pointer changes from lookup, mapping and validation", ({ run }) => {
+    for (const frame of run(createLinkedListState({ initialValues: [1, 2, 3] }))) {
+      expect(frame.complexity.time).toBe("O(1)")
+      expect(frame.complexity.note).toMatch(/Model:.*O\(1\)/)
+      expect(frame.complexity.note).toMatch(/ID lookup.*O\(n\)/)
+      expect(frame.complexity.note).toMatch(/array.*O\(n\).*new array space/i)
+      expect(frame.complexity.note).toMatch(/validation.*O\(n\) time.*O\(n\) working space/i)
+    }
+  })
+
+  it.each([
+    {
+      name: "null pointer",
+      run: (state: LinkedListState) => detachLinkedListPointer(state, "linked-list-node-2", "next"),
+    },
+    {
+      name: "existing link",
+      run: (state: LinkedListState) =>
+        relinkLinkedListPointer(state, "linked-list-node-1", "next", "linked-list-node-2"),
+    },
+  ])("qualifies $name no-op inspection with worst-case ID resolution", ({ run }) => {
+    const state = createLinkedListState({ initialValues: [1, 2] })
+    const [frame] = run(state)
+    expect(frame.phase).toBe("noop")
+    expect(frame.complexity.time).toBe("O(1)")
+    expect(frame.complexity.note).toMatch(/Model:.*O\(1\)/)
+    expect(frame.complexity.note).toMatch(/ID lookup.*O\(n\) worst-case/)
+    expect(frame.complexity.note).toMatch(/no integrity pass/i)
+    expect(frame.state.nodes).toBe(state.nodes)
+  })
+
+  it.each([
+    { name: "traverse", run: traverseLinkedList },
+    { name: "repair", run: repairLinkedListLinks },
+  ])("explains validation and working memory in $name", ({ run }) => {
+    const healthy = createLinkedListState({ initialValues: [1, 2] })
+    const broken = patchNode(healthy, "linked-list-node-1", { nextId: null })
+    for (const frame of [...run(healthy), ...run(broken)]) {
+      expect(frame.complexity.time).toBe("O(n)")
+      expect(frame.complexity.note).toMatch(/validation/i)
+      expect(frame.complexity.note).toContain("O(n) working space")
+    }
+  })
+
+  it("qualifies the idle rewiring model with engine validation and reconstruction", () => {
+    const note = createLinkedListInitialFrame(createLinkedListState()).complexity.note
+    expect(note).toMatch(/Model:.*O\(1\)/)
+    expect(note).toMatch(/Engine:.*validation.*O\(n\)/)
+    expect(note).toMatch(/array/i)
+  })
+})
+
 describe("createLinkedListState", () => {
   it("creates an empty list with null head and tail", () => {
     const state = createLinkedListState()

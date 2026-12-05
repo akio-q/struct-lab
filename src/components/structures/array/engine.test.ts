@@ -24,6 +24,94 @@ function lastFrame(frames: readonly ArrayFrame[]): ArrayFrame {
   return frames[frames.length - 1]
 }
 
+describe("array educational cost model", () => {
+  it.each([
+    { name: "append", run: appendArray },
+    { name: "pop", run: popArray },
+  ])("separates modeled slot operations from copying in $name", ({ run }) => {
+    for (const frame of run(createArrayState({ initialValues: [1, 2] }), 3)) {
+      expect(frame.complexity.time).toBe("O(1)")
+      expect(frame.complexity.note).toMatch(/Model:.*O\(1\)/)
+      expect(frame.complexity.note).toMatch(/Engine:.*cop/i)
+      expect(frame.complexity.note).toContain("O(n) time")
+      expect(frame.complexity.note).toContain("O(n) new array space")
+    }
+  })
+
+  it("distinguishes resize steps, slot writes and modeled amortized append", () => {
+    const frames = appendArray(createArrayState({ capacity: 2, initialValues: [1, 2] }), 3)
+    for (const frame of frames.slice(0, 2)) {
+      expect(frame.complexity.time).toBe("O(n)")
+      expect(frame.complexity.note).toMatch(/Model:.*resiz/i)
+    }
+    for (const frame of frames.slice(2)) {
+      expect(frame.complexity.time).toBe("O(1)")
+      expect(frame.complexity.note).toMatch(/growing append.*O\(n\)/i)
+      expect(frame.complexity.note).toMatch(/amortized O\(1\).*model/i)
+      expect(frame.complexity.note).toMatch(/even without.*growth/i)
+    }
+    const idle = createArrayInitialFrame(createArrayState()).complexity.note
+    expect(idle).toMatch(/indexed access.*O\(1\)/i)
+    expect(idle).toMatch(/Engine:.*O\(n\)/)
+  })
+
+  it.each(["insert", "remove"] as const)(
+    "reports only constant bounds checking for invalid %s",
+    (operation) => {
+      const state = createArrayState({ initialValues: [1, 2] })
+      for (const index of [-1, 4, 0.5, Number.NaN]) {
+        const [frame] =
+          operation === "insert" ? insertArray(state, index, 3) : removeArray(state, index)
+        expect(frame.complexity.time).toBe("O(1)")
+        expect(frame.complexity.note).toMatch(/bounds.*O\(1\)/i)
+        expect(frame.complexity.note).toMatch(/no items.*shifted or copied/i)
+        expect(frame.state.items).toBe(state.items)
+      }
+    },
+  )
+
+  it.each(["insert", "remove"] as const)(
+    "qualifies worst-case shifting and endpoint %s",
+    (operation) => {
+      const state = createArrayState({ initialValues: [1, 2] })
+      for (const index of [0, operation === "insert" ? 2 : 1]) {
+        const frames =
+          operation === "insert" ? insertArray(state, index, 3) : removeArray(state, index)
+        for (const frame of frames) {
+          expect(frame.complexity.time).toBe("O(n)")
+          expect(frame.complexity.note).toMatch(/worst.case.*O\(n\)/i)
+          expect(frame.complexity.note).toMatch(/end.*O\(1\)/i)
+          expect(frame.complexity.note).toMatch(/Engine:.*O\(n\) time.*O\(n\) new array space/)
+        }
+      }
+    },
+  )
+
+  it("keeps overflow, underflow and empty clear free of copying claims", () => {
+    const empty = createArrayState()
+    const full = createArrayState({ mode: "static", capacity: 1, initialValues: [1] })
+    for (const frame of [
+      appendArray(full, 2)[0],
+      insertArray(full, 0, 2)[0],
+      popArray(empty)[0],
+      clearArray(empty)[0],
+    ]) {
+      expect(frame.complexity.time).toBe("O(1)")
+      expect(frame.complexity.note).not.toMatch(/copy|new array|O\(n\)/i)
+    }
+  })
+
+  it("separates per-item clear from reference reset, highlights and retained history", () => {
+    for (const frame of clearArray(createArrayState({ initialValues: [1, 2] }))) {
+      expect(frame.complexity.time).toBe("O(n)")
+      expect(frame.complexity.note).toMatch(/per-item.*O\(n\)/i)
+      expect(frame.complexity.note).toMatch(/reference.*O\(1\)/i)
+      expect(frame.complexity.note).toMatch(/highlights.*O\(n\)/i)
+      expect(frame.complexity.note).toMatch(/history.*keep|history.*retain/i)
+    }
+  })
+})
+
 describe("createArrayState", () => {
   it("creates an empty dynamic array with the default capacity", () => {
     const state = createArrayState()

@@ -31,7 +31,7 @@ const MIN_CAPACITY = 1
 export const ARRAY_IDLE_COMPLEXITY: Complexity = {
   time: "O(1)",
   space: "O(n)",
-  note: "Indexed access is O(1); the array occupies O(n) space.",
+  note: "Model: Indexed access is O(1). Engine: immutable append/pop copy references in O(n) time with O(n) new array space; direct indexed access is O(1).",
 }
 
 function itemId(index: number): string {
@@ -192,7 +192,9 @@ function growthSpecs(state: ArrayState, operation: string): FrameSpec[] {
       operation,
       phase: "grow",
       detail: `Capacity ${state.capacity} is full; allocate ${nextState.capacity} slots.`,
-      complexity: linearTime("Reallocation copies every item into a larger buffer."),
+      complexity: linearTime(
+        "Model: resizing copies n items into a larger buffer, O(n). Engine: capacity is metadata; the later immutable write builds the new items array.",
+      ),
       highlights: sourceHighlights,
       feedback: "neutral",
     },
@@ -201,7 +203,9 @@ function growthSpecs(state: ArrayState, operation: string): FrameSpec[] {
       operation,
       phase: "copy",
       detail: `Copied ${state.items.length} items into the new buffer.`,
-      complexity: linearTime("Reallocation copies every item into a larger buffer."),
+      complexity: linearTime(
+        "Model: resizing copies n items into a larger buffer, O(n). Engine: capacity is metadata; the later immutable write builds the new items array.",
+      ),
       highlights: targetHighlights,
       feedback: "neutral",
     },
@@ -243,13 +247,16 @@ export function appendArray(state: ArrayState, value: number): ArrayFrame[] {
     items: [...baseState.items, item],
     nextItemId: baseState.nextItemId + 1,
   }
+  const complexity = constantTime(
+    "Model: writing the new slot is O(1). A growing append takes O(n) overall; dynamic append is amortized O(1) in the model. Engine: copying references takes O(n) time and O(n) new array space, even without modeled growth.",
+  )
 
   specs.push({
     state: nextState,
     operation,
     phase: "write",
     detail: `Write ${value} at index ${index}.`,
-    complexity: constantTime("Appending writes one slot when capacity is available."),
+    complexity,
     highlights: [
       { target: "item", id: item.id, role: "insert" },
       { target: "slot", id: arraySlotId(index), role: "insert" },
@@ -262,7 +269,7 @@ export function appendArray(state: ArrayState, value: number): ArrayFrame[] {
     operation,
     phase: "complete",
     detail: `Appended ${value}; length ${nextState.items.length} of ${nextState.capacity}.`,
-    complexity: constantTime("Appending writes one slot when capacity is available."),
+    complexity,
     highlights: [{ target: "item", id: item.id, role: "active" }],
     feedback: "success",
   })
@@ -292,6 +299,9 @@ export function popArray(state: ArrayState): ArrayFrame[] {
     ...state,
     items: state.items.slice(0, -1),
   }
+  const complexity = constantTime(
+    "Model: pop removes the last item in O(1). Engine: slice copies remaining references in O(n) time with O(n) new array space.",
+  )
 
   return buildFrames(state, [
     {
@@ -299,7 +309,7 @@ export function popArray(state: ArrayState): ArrayFrame[] {
       operation,
       phase: "read",
       detail: `Read items[${index}] = ${item.value}.`,
-      complexity: constantTime("Popping reads the last slot."),
+      complexity,
       highlights: [
         { target: "item", id: item.id, role: "remove" },
         { target: "slot", id: arraySlotId(index), role: "remove" },
@@ -311,7 +321,7 @@ export function popArray(state: ArrayState): ArrayFrame[] {
       operation,
       phase: "remove",
       detail: `Removed ${item.value}; length ${nextState.items.length} of ${nextState.capacity}.`,
-      complexity: constantTime("Popping reads the last slot."),
+      complexity,
       feedback: "success",
     },
   ])
@@ -361,7 +371,7 @@ export function insertArray(state: ArrayState, index: number, value: number): Ar
         operation,
         phase: "bounds",
         detail: `Index ${index} is out of bounds for insertion (0..${state.items.length}).`,
-        complexity: linearTime("Insertion shifts the items after the index."),
+        complexity: constantTime("Bounds checking is O(1); no items are shifted or copied."),
         feedback: "error",
       },
     ])
@@ -380,6 +390,9 @@ export function insertArray(state: ArrayState, index: number, value: number): Ar
   }
 
   const shiftCount = baseState.items.length - index
+  const complexity = linearTime(
+    "Model: worst-case shifting is O(n); insertion at the end is O(1) without growth. Engine: array reconstruction takes O(n) time and O(n) new array space, even at the end.",
+  )
   const item: ArrayItem = { id: itemId(baseState.nextItemId), value }
   const nextState: ArrayState = {
     ...baseState,
@@ -395,7 +408,7 @@ export function insertArray(state: ArrayState, index: number, value: number): Ar
       shiftCount > 0
         ? `Make room at index ${index}; shift ${shiftCount} items right.`
         : `Insert at index ${index}; no items need to shift.`,
-    complexity: linearTime("Insertion shifts the items after the index."),
+    complexity,
     highlights: [
       { target: "slot", id: arraySlotId(index), role: "insert" },
       ...baseState.items.slice(index).map<Highlight>((existing) => ({
@@ -415,7 +428,7 @@ export function insertArray(state: ArrayState, index: number, value: number): Ar
       shiftCount > 0
         ? `Shifted ${shiftCount} items right and wrote ${value} at index ${index}.`
         : `Wrote ${value} at index ${index}.`,
-    complexity: linearTime("Insertion shifts the items after the index."),
+    complexity,
     highlights: [
       { target: "item", id: item.id, role: "insert" },
       { target: "slot", id: arraySlotId(index), role: "insert" },
@@ -433,7 +446,7 @@ export function insertArray(state: ArrayState, index: number, value: number): Ar
     operation,
     phase: "complete",
     detail: `Inserted ${value} at index ${index}; length ${nextState.items.length} of ${nextState.capacity}.`,
-    complexity: linearTime("Insertion shifts the items after the index."),
+    complexity,
     highlights: [{ target: "item", id: item.id, role: "active" }],
     feedback: "success",
   })
@@ -451,7 +464,7 @@ export function removeArray(state: ArrayState, index: number): ArrayFrame[] {
         operation,
         phase: "bounds",
         detail: describeInvalidIndex(state, index, "remove"),
-        complexity: linearTime("Removal shifts the items after the index."),
+        complexity: constantTime("Bounds checking is O(1); no items are shifted or copied."),
         feedback: "error",
       },
     ])
@@ -459,6 +472,9 @@ export function removeArray(state: ArrayState, index: number): ArrayFrame[] {
 
   const item = state.items[index]
   const shiftCount = state.items.length - index - 1
+  const complexity = linearTime(
+    "Model: worst-case shifting is O(n); removal at the end is O(1). Engine: filtering reconstructs the array in O(n) time with O(n) new array space, even at the end.",
+  )
   const nextState: ArrayState = {
     ...state,
     items: state.items.filter((_, itemIndex) => itemIndex !== index),
@@ -470,7 +486,7 @@ export function removeArray(state: ArrayState, index: number): ArrayFrame[] {
       operation,
       phase: "read",
       detail: `Read items[${index}] = ${item.value}.`,
-      complexity: linearTime("Removal shifts the items after the index."),
+      complexity,
       highlights: [
         { target: "item", id: item.id, role: "remove" },
         { target: "slot", id: arraySlotId(index), role: "remove" },
@@ -485,7 +501,7 @@ export function removeArray(state: ArrayState, index: number): ArrayFrame[] {
         shiftCount > 0
           ? `Removed ${item.value} and shifted ${shiftCount} items left.`
           : `Removed ${item.value}; no items needed to shift.`,
-      complexity: linearTime("Removal shifts the items after the index."),
+      complexity,
       highlights: nextState.items.slice(index).map<Highlight>((shifted) => ({
         target: "item",
         id: shifted.id,
@@ -498,7 +514,7 @@ export function removeArray(state: ArrayState, index: number): ArrayFrame[] {
       operation,
       phase: "complete",
       detail: `Removed ${item.value}; length ${nextState.items.length} of ${nextState.capacity}.`,
-      complexity: linearTime("Removal shifts the items after the index."),
+      complexity,
       feedback: "success",
     },
   ])
@@ -514,13 +530,18 @@ export function clearArray(state: ArrayState): ArrayFrame[] {
         operation,
         phase: "noop",
         detail: "The array is already empty.",
-        complexity: constantTime("Clearing checks the length before releasing slots."),
+        complexity: constantTime(
+          "Empty clear checks the length in O(1) and leaves the array unchanged.",
+        ),
         feedback: "warning",
       },
     ])
   }
 
   const nextState: ArrayState = { ...state, items: [] }
+  const complexity = linearTime(
+    "Model: per-item removal takes O(n). Engine: resetting the array reference is O(1); removal highlights take O(n). Retained history can keep previous items.",
+  )
 
   return buildFrames(state, [
     {
@@ -528,7 +549,7 @@ export function clearArray(state: ArrayState): ArrayFrame[] {
       operation,
       phase: "release",
       detail: `Release ${state.items.length} occupied slots.`,
-      complexity: linearTime("Clearing releases every occupied slot."),
+      complexity,
       highlights: state.items.map<Highlight>((item) => ({
         target: "item",
         id: item.id,
@@ -541,7 +562,7 @@ export function clearArray(state: ArrayState): ArrayFrame[] {
       operation,
       phase: "reset",
       detail: `Cleared the array; capacity ${nextState.capacity} is unchanged.`,
-      complexity: linearTime("Clearing releases every occupied slot."),
+      complexity,
       feedback: "success",
     },
   ])

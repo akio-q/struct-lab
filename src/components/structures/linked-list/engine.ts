@@ -74,7 +74,7 @@ const ADDRESS_STEP = 0x10
 export const LINKED_LIST_IDLE_COMPLEXITY: Complexity = {
   time: "O(1)",
   space: "O(n)",
-  note: "Prepend and append are O(1); inserting or removing a known node rewires a constant number of pointers. The list occupies O(n) space.",
+  note: "Model: Prepend and append are O(1); known-node rewiring is O(1), traversal O(n). Engine: structural validation uses O(n) time and O(n) working space (expected O(1) Map/Set access); array-backed updates take O(n) time and O(n) new array space.",
 }
 
 export function linkedListNodeId(sequence: number): string {
@@ -472,7 +472,7 @@ function rejectLinkedListMutation(
         .map((issue) => issue.detail)
         .join(" ")}`,
       complexity: linearTime(
-        "Rejecting a structural mutation validates every pointer before changing the list.",
+        "This badge measures integrity validation: O(n) time and O(n) working space (expected O(1) Map/Set access). Rejection changes no links and allocates no nodes.",
       ),
       feedback: "error",
     },
@@ -513,7 +513,9 @@ export function prependLinkedList(state: LinkedListState, value: number): Linked
     ...edgeHighlight(oldHead ? node.id : null, "next", "insert"),
     ...edgeHighlight(oldHead?.id ?? null, "prev", "insert"),
   ]
-  const complexity = constantTime("Prepending updates the head and at most one prev pointer.")
+  const complexity = constantTime(
+    "Model: updating the head and its neighbor is O(1). Engine: integrity validation takes O(n) time and O(n) working space (expected O(1) Map/Set access); array-backed updates take O(n) time and O(n) new array space.",
+  )
 
   return buildFrames(state, [
     {
@@ -572,7 +574,9 @@ export function appendLinkedList(state: LinkedListState, value: number): LinkedL
     ...edgeHighlight(oldTail?.id ?? null, "next", "insert"),
     ...edgeHighlight(oldTail ? node.id : null, "prev", "insert"),
   ]
-  const complexity = constantTime("Appending updates the tail and at most one next pointer.")
+  const complexity = constantTime(
+    "Model: updating the tail and its neighbor is O(1). Engine: integrity validation takes O(n) time and O(n) working space (expected O(1) Map/Set access); array-backed updates take O(n) time and O(n) new array space.",
+  )
 
   return buildFrames(state, [
     {
@@ -618,7 +622,9 @@ export function insertLinkedListAfter(
         operation,
         phase: "missing",
         detail: `Cannot insert after "${targetId}"; that node is not in the list.`,
-        complexity: constantTime("A failed insert stops as soon as the target is missing."),
+        complexity: linearTime(
+          "This badge measures ID lookup: O(n) worst-case time, with preceding integrity validation using O(n) time and O(n) working space (expected O(1) Map/Set access). No links change.",
+        ),
         feedback: "error",
       },
     ])
@@ -651,7 +657,9 @@ export function insertLinkedListAfter(
     nextNodeId,
     nextAddress,
   }
-  const complexity = constantTime("Inserting after a known node rewires at most four pointers.")
+  const complexity = constantTime(
+    "Model: inserting after a known node rewires O(1) links. Engine: ID/index lookup takes O(n) worst-case time; integrity validation takes O(n) time and O(n) working space (expected O(1) Map/Set access); array reconstruction takes O(n) time and O(n) new array space.",
+  )
 
   return buildFrames(state, [
     {
@@ -714,7 +722,9 @@ export function insertLinkedListBefore(
         operation,
         phase: "missing",
         detail: `Cannot insert before "${targetId}"; that node is not in the list.`,
-        complexity: constantTime("A failed insert stops as soon as the target is missing."),
+        complexity: linearTime(
+          "This badge measures ID lookup: O(n) worst-case time, with preceding integrity validation using O(n) time and O(n) working space (expected O(1) Map/Set access). No links change.",
+        ),
         feedback: "error",
       },
     ])
@@ -747,7 +757,9 @@ export function insertLinkedListBefore(
     nextNodeId,
     nextAddress,
   }
-  const complexity = constantTime("Inserting before a known node rewires at most four pointers.")
+  const complexity = constantTime(
+    "Model: inserting before a known node rewires O(1) links. Engine: ID/index lookup takes O(n) worst-case time; integrity validation takes O(n) time and O(n) working space (expected O(1) Map/Set access); array reconstruction takes O(n) time and O(n) new array space.",
+  )
 
   return buildFrames(state, [
     {
@@ -806,7 +818,9 @@ export function removeLinkedListNode(state: LinkedListState, targetId: string): 
         operation,
         phase: "missing",
         detail: `Cannot remove "${targetId}"; that node is not in the list.`,
-        complexity: constantTime("A failed removal stops as soon as the target is missing."),
+        complexity: linearTime(
+          "This badge measures ID lookup: O(n) worst-case time, with preceding integrity validation using O(n) time and O(n) working space (expected O(1) Map/Set access). No links change.",
+        ),
         feedback: "error",
       },
     ])
@@ -834,7 +848,9 @@ export function removeLinkedListNode(state: LinkedListState, targetId: string): 
     headId: state.headId === target.id ? (next?.id ?? null) : state.headId,
     tailId: state.tailId === target.id ? (prev?.id ?? null) : state.tailId,
   }
-  const complexity = constantTime("Removing a known node rewires at most four pointers.")
+  const complexity = constantTime(
+    "Model: removing a known node rewires O(1) links. Engine: ID/index lookup takes O(n) worst-case time; integrity validation takes O(n) time and O(n) working space (expected O(1) Map/Set access); array reconstruction takes O(n) time and O(n) new array space.",
+  )
   const unlinkDetail =
     prev && next
       ? `Connect ${prev.value} directly to ${next.value}.`
@@ -892,7 +908,9 @@ type LinkedListTraversalStop =
 
 export function traverseLinkedList(state: LinkedListState): LinkedListFrame[] {
   const operation = "traverse"
-  const complexity = linearTime("Traversal follows every next pointer from head to tail.")
+  const complexity = linearTime(
+    "Model: following up to n next links is O(n). Engine: validation, ID indexing and visited tracking take O(n) time and O(n) working space (expected O(1) Map/Set access). Trace storage and rendering are separate.",
+  )
   const integrity = checkLinkedListIntegrity(state)
 
   if (isLinkedListEmpty(state)) {
@@ -1079,7 +1097,9 @@ export function detachLinkedListPointer(
         operation,
         phase: "missing",
         detail: `Cannot detach a pointer from "${nodeId}"; that node is not in the list.`,
-        complexity: constantTime("A failed detach stops as soon as the node is missing."),
+        complexity: linearTime(
+          "This badge measures ID lookup: O(n) worst-case time. No links change; no integrity pass runs.",
+        ),
         feedback: "error",
       },
     ])
@@ -1094,7 +1114,9 @@ export function detachLinkedListPointer(
         operation,
         phase: "noop",
         detail: `The ${direction} pointer of ${node.value} is already null.`,
-        complexity: constantTime("Checking an already-null pointer takes constant time."),
+        complexity: constantTime(
+          "Model: inspecting a known null pointer is O(1). Engine: ID lookup takes O(n) worst-case time; this no-op runs no integrity pass.",
+        ),
         feedback: "warning",
       },
     ])
@@ -1102,7 +1124,9 @@ export function detachLinkedListPointer(
 
   const nextState = setLinkedListPointer(state, nodeId, direction, null)
   const issueCount = checkLinkedListIntegrity(nextState).issues.length
-  const complexity = constantTime("Detaching one pointer clears a single link.")
+  const complexity = constantTime(
+    "Model: clearing a known pointer is O(1). Engine: ID lookup takes O(n) worst-case time; array mapping takes O(n) time and O(n) new array space; integrity validation takes O(n) time and O(n) working space (expected O(1) Map/Set access).",
+  )
 
   return buildFrames(state, [
     {
@@ -1145,7 +1169,9 @@ export function relinkLinkedListPointer(
         operation,
         phase: "missing",
         detail: `Cannot relink a pointer from "${nodeId}"; that node is not in the list.`,
-        complexity: constantTime("A failed relink stops as soon as the node is missing."),
+        complexity: linearTime(
+          "This badge measures ID lookup: O(n) worst-case time. No links change; no integrity pass runs.",
+        ),
         feedback: "error",
       },
     ])
@@ -1160,7 +1186,9 @@ export function relinkLinkedListPointer(
         operation,
         phase: "missing",
         detail: `Cannot relink ${node.value}.${direction} to "${targetId}"; that node is not in the list.`,
-        complexity: constantTime("A failed relink stops as soon as the target is missing."),
+        complexity: linearTime(
+          "This badge measures source/target ID lookup: O(n) worst-case time. No links change; no integrity pass runs.",
+        ),
         feedback: "error",
       },
     ])
@@ -1175,7 +1203,9 @@ export function relinkLinkedListPointer(
         operation,
         phase: "noop",
         detail: `${node.value}.${direction} already points to ${target.value}.`,
-        complexity: constantTime("Checking an existing link takes constant time."),
+        complexity: constantTime(
+          "Model: inspecting a known link is O(1). Engine: ID lookup takes O(n) worst-case time; this no-op runs no integrity pass.",
+        ),
         feedback: "warning",
       },
     ])
@@ -1184,7 +1214,9 @@ export function relinkLinkedListPointer(
   const nextState = setLinkedListPointer(state, nodeId, direction, targetId)
   const integrity = checkLinkedListIntegrity(nextState)
   const issueCount = integrity.issues.length
-  const complexity = constantTime("Relinking one pointer rewires a single link.")
+  const complexity = constantTime(
+    "Model: rewiring a known pointer is O(1). Engine: ID lookup takes O(n) worst-case time; array mapping takes O(n) time and O(n) new array space; integrity validation takes O(n) time and O(n) working space (expected O(1) Map/Set access).",
+  )
   const oldEdgeHighlights: Highlight[] =
     currentTargetId === null
       ? []
@@ -1235,7 +1267,9 @@ export function repairLinkedListLinks(state: LinkedListState): LinkedListFrame[]
         operation,
         phase: "noop",
         detail: "Every pointer already matches visual order.",
-        complexity: linearTime("Repair scans every node before rebuilding links."),
+        complexity: linearTime(
+          "This badge measures integrity validation: O(n) time and O(n) working space (expected O(1) Map/Set access); already-correct links are not rebuilt.",
+        ),
         feedback: "warning",
       },
     ])
@@ -1252,7 +1286,9 @@ export function repairLinkedListLinks(state: LinkedListState): LinkedListFrame[]
     headId: nodes[0]?.id ?? null,
     tailId: nodes[nodes.length - 1]?.id ?? null,
   }
-  const complexity = linearTime("Repair rewires every node from visual order.")
+  const complexity = linearTime(
+    "Model: rebuilding links from visual order is O(n). Engine: integrity validation takes O(n) time and O(n) working space (expected O(1) Map/Set access); array reconstruction takes O(n) time and O(n) new array space.",
+  )
   const issueNodes = [
     ...new Set(
       integrity.issues

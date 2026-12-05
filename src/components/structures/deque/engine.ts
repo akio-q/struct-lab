@@ -26,7 +26,7 @@ const MIN_CAPACITY = 1
 export const DEQUE_IDLE_COMPLEXITY: Complexity = {
   time: "O(1)",
   space: "O(n)",
-  note: "Push, pop, and peek at both ends are O(1); the deque occupies O(n) space.",
+  note: "Model: Push, pop, and peek at both ends are O(1). Engine: successful push/pop copy references in O(n) time with O(n) new array space; direct-index peek is O(1). Rail recentering is presentation only.",
 }
 
 function itemId(index: number): string {
@@ -174,6 +174,9 @@ export function pushFrontDeque(state: DequeState, value: number): DequeFrame[] {
     items: [item, ...state.items],
     nextItemId: state.nextItemId + 1,
   }
+  const complexity = constantTime(
+    "Model: push front adds an item at the front in O(1). Engine: spread copies references in O(n) time with O(n) new array space. Rail recentering is presentation only.",
+  )
 
   return buildFrames(state, [
     {
@@ -181,7 +184,7 @@ export function pushFrontDeque(state: DequeState, value: number): DequeFrame[] {
       operation,
       phase: "write",
       detail: `Push ${value} to the front at index 0.`,
-      complexity: constantTime("Push front adds one item at the front of the deque."),
+      complexity,
       highlights: [
         { target: "item", id: item.id, role: "insert" },
         { target: "slot", id: dequeSlotId(0), role: "insert" },
@@ -193,7 +196,7 @@ export function pushFrontDeque(state: DequeState, value: number): DequeFrame[] {
       operation,
       phase: "complete",
       detail: `Pushed ${value} to the front; front is index 0, back is index ${nextState.items.length - 1}, size ${nextState.items.length} of ${nextState.capacity}.`,
-      complexity: constantTime("Push front adds one item at the front of the deque."),
+      complexity,
       highlights: [{ target: "item", id: item.id, role: "active" }],
       feedback: "success",
     },
@@ -224,6 +227,9 @@ export function pushBackDeque(state: DequeState, value: number): DequeFrame[] {
     items: [...state.items, item],
     nextItemId: state.nextItemId + 1,
   }
+  const complexity = constantTime(
+    "Model: push back adds an item at the back in O(1). Engine: spread copies references in O(n) time with O(n) new array space. Rail recentering is presentation only.",
+  )
 
   return buildFrames(state, [
     {
@@ -231,7 +237,7 @@ export function pushBackDeque(state: DequeState, value: number): DequeFrame[] {
       operation,
       phase: "write",
       detail: `Push ${value} to the back at index ${index}.`,
-      complexity: constantTime("Push back appends one item at the back of the deque."),
+      complexity,
       highlights: [
         { target: "item", id: item.id, role: "insert" },
         { target: "slot", id: dequeSlotId(index), role: "insert" },
@@ -243,7 +249,7 @@ export function pushBackDeque(state: DequeState, value: number): DequeFrame[] {
       operation,
       phase: "complete",
       detail: `Pushed ${value} to the back; front is index 0, back is index ${index}, size ${nextState.items.length} of ${nextState.capacity}.`,
-      complexity: constantTime("Push back appends one item at the back of the deque."),
+      complexity,
       highlights: [{ target: "item", id: item.id, role: "active" }],
       feedback: "success",
     },
@@ -269,6 +275,9 @@ export function popFrontDeque(state: DequeState): DequeFrame[] {
   const item = state.items[0]
   const nextState: DequeState = { ...state, items: state.items.slice(1) }
   const newFront = nextState.items[0]
+  const complexity = constantTime(
+    "Model: pop front removes the front item in O(1). Engine: slice copies remaining references in O(n) time with O(n) new array space. Rail recentering is presentation only.",
+  )
 
   return buildFrames(state, [
     {
@@ -276,7 +285,7 @@ export function popFrontDeque(state: DequeState): DequeFrame[] {
       operation,
       phase: "read",
       detail: `Read the front item at index 0: ${item.value}.`,
-      complexity: constantTime("Pop front removes the front item in constant time."),
+      complexity,
       highlights: [
         { target: "item", id: item.id, role: "remove" },
         { target: "slot", id: dequeSlotId(0), role: "remove" },
@@ -290,7 +299,7 @@ export function popFrontDeque(state: DequeState): DequeFrame[] {
       detail: newFront
         ? `Popped ${item.value} from the front; front is index 0, back is index ${nextState.items.length - 1}, size ${nextState.items.length} of ${nextState.capacity}.`
         : `Popped ${item.value} from the front; the deque is empty.`,
-      complexity: constantTime("Pop front removes the front item in constant time."),
+      complexity,
       highlights: newFront ? [{ target: "item", id: newFront.id, role: "active" }] : [],
       feedback: "success",
     },
@@ -317,6 +326,9 @@ export function popBackDeque(state: DequeState): DequeFrame[] {
   const item = state.items[lastIndex]
   const nextState: DequeState = { ...state, items: state.items.slice(0, -1) }
   const newBack = nextState.items[nextState.items.length - 1]
+  const complexity = constantTime(
+    "Model: pop back removes the back item in O(1). Engine: slice copies remaining references in O(n) time with O(n) new array space. Rail recentering is presentation only.",
+  )
 
   return buildFrames(state, [
     {
@@ -324,7 +336,7 @@ export function popBackDeque(state: DequeState): DequeFrame[] {
       operation,
       phase: "read",
       detail: `Read the back item at index ${lastIndex}: ${item.value}.`,
-      complexity: constantTime("Pop back removes the back item in constant time."),
+      complexity,
       highlights: [
         { target: "item", id: item.id, role: "remove" },
         { target: "slot", id: dequeSlotId(lastIndex), role: "remove" },
@@ -338,7 +350,7 @@ export function popBackDeque(state: DequeState): DequeFrame[] {
       detail: newBack
         ? `Popped ${item.value} from the back; front is index 0, back is index ${nextState.items.length - 1}, size ${nextState.items.length} of ${nextState.capacity}.`
         : `Popped ${item.value} from the back; the deque is empty.`,
-      complexity: constantTime("Pop back removes the back item in constant time."),
+      complexity,
       highlights: newBack ? [{ target: "item", id: newBack.id, role: "active" }] : [],
       feedback: "success",
     },
@@ -355,7 +367,7 @@ export function peekFrontDeque(state: DequeState): DequeFrame[] {
         operation,
         phase: "underflow",
         detail: "Cannot peek the front of an empty deque.",
-        complexity: constantTime("Peek front checks the size and reads the front item."),
+        complexity: constantTime("An empty front peek checks the size in O(1); no item is read."),
         feedback: "error",
       },
     ])
@@ -369,7 +381,9 @@ export function peekFrontDeque(state: DequeState): DequeFrame[] {
       operation,
       phase: "peek",
       detail: `Front is index 0: ${item.value}.`,
-      complexity: constantTime("Peek front reads the front item without removing it."),
+      complexity: constantTime(
+        "Peek front reads the front by direct indexing in O(1); the item array is unchanged.",
+      ),
       highlights: [
         { target: "item", id: item.id, role: "active" },
         { target: "slot", id: dequeSlotId(0), role: "active" },
@@ -389,7 +403,7 @@ export function peekBackDeque(state: DequeState): DequeFrame[] {
         operation,
         phase: "underflow",
         detail: "Cannot peek the back of an empty deque.",
-        complexity: constantTime("Peek back checks the size and reads the back item."),
+        complexity: constantTime("An empty back peek checks the size in O(1); no item is read."),
         feedback: "error",
       },
     ])
@@ -404,7 +418,9 @@ export function peekBackDeque(state: DequeState): DequeFrame[] {
       operation,
       phase: "peek",
       detail: `Back is index ${index}: ${item.value}.`,
-      complexity: constantTime("Peek back reads the back item without removing it."),
+      complexity: constantTime(
+        "Peek back reads the back by direct indexing in O(1); the item array is unchanged.",
+      ),
       highlights: [
         { target: "item", id: item.id, role: "active" },
         { target: "slot", id: dequeSlotId(index), role: "active" },
@@ -424,13 +440,18 @@ export function clearDeque(state: DequeState): DequeFrame[] {
         operation,
         phase: "noop",
         detail: "The deque is already empty.",
-        complexity: constantTime("Clearing checks the size before releasing slots."),
+        complexity: constantTime(
+          "Empty clear checks the size in O(1) and leaves the array unchanged.",
+        ),
         feedback: "warning",
       },
     ])
   }
 
   const nextState: DequeState = { ...state, items: [] }
+  const complexity = linearTime(
+    "Model: per-item removal takes O(n). Engine: resetting the array reference is O(1); removal highlights take O(n). Retained history can keep previous items.",
+  )
 
   return buildFrames(state, [
     {
@@ -438,7 +459,7 @@ export function clearDeque(state: DequeState): DequeFrame[] {
       operation,
       phase: "release",
       detail: `Release ${state.items.length} occupied slots.`,
-      complexity: linearTime("Clearing releases every occupied slot."),
+      complexity,
       highlights: state.items.map<Highlight>((item) => ({
         target: "item",
         id: item.id,
@@ -451,7 +472,7 @@ export function clearDeque(state: DequeState): DequeFrame[] {
       operation,
       phase: "reset",
       detail: `Cleared the deque; capacity ${nextState.capacity} is unchanged.`,
-      complexity: linearTime("Clearing releases every occupied slot."),
+      complexity,
       feedback: "success",
     },
   ])

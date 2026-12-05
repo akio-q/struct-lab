@@ -23,6 +23,53 @@ function lastFrame(frames: readonly StackFrame[]): StackFrame {
   return frames[frames.length - 1]
 }
 
+describe("stack educational cost model", () => {
+  it.each([
+    { name: "push", run: pushStack },
+    { name: "pop", run: popStack },
+  ])("separates modeled top operations from copying in $name", ({ run }) => {
+    for (const frame of run(createStackState({ initialValues: [1, 2] }), 3)) {
+      expect(frame.complexity.time).toBe("O(1)")
+      expect(frame.complexity.note).toMatch(/Model:.*O\(1\)/)
+      expect(frame.complexity.note).toMatch(/Engine:.*cop/i)
+      expect(frame.complexity.note).toContain("O(n) time")
+      expect(frame.complexity.note).toContain("O(n) new array space")
+    }
+  })
+
+  it("qualifies idle costs and explains direct-index peek", () => {
+    const state = createStackState({ initialValues: [1, 2] })
+    const note = createStackInitialFrame(state).complexity.note
+    expect(note).toMatch(/Model:.*O\(1\)/)
+    expect(note).toMatch(/Engine:.*O\(n\)/)
+    expect(peekStack(state)[0].complexity.note).toMatch(/direct.*O\(1\)/i)
+  })
+
+  it("keeps rejected and empty operations constant without a copying claim", () => {
+    const empty = createStackState()
+    const full = createStackState({ capacity: 1, initialValues: [1] })
+    for (const frame of [
+      pushStack(full, 2)[0],
+      popStack(empty)[0],
+      peekStack(empty)[0],
+      clearStack(empty)[0],
+    ]) {
+      expect(frame.complexity.time).toBe("O(1)")
+      expect(frame.complexity.note).not.toMatch(/copy|new array|O\(n\)/i)
+    }
+  })
+
+  it("separates per-item clear from reference reset, highlights and retained history", () => {
+    for (const frame of clearStack(createStackState({ initialValues: [1, 2] }))) {
+      expect(frame.complexity.time).toBe("O(n)")
+      expect(frame.complexity.note).toMatch(/per-item.*O\(n\)/i)
+      expect(frame.complexity.note).toMatch(/reference.*O\(1\)/i)
+      expect(frame.complexity.note).toMatch(/highlights.*O\(n\)/i)
+      expect(frame.complexity.note).toMatch(/history.*keep|history.*retain/i)
+    }
+  })
+})
+
 describe("createStackState", () => {
   it("creates an empty stack with the default capacity", () => {
     const state = createStackState()
