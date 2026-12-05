@@ -372,6 +372,12 @@ describe("registration safety", () => {
     submitForm()
     await screen.findByRole("heading", { name: "Registration confirmed" })
 
+    // The success state removes the beforeunload listener in a passive effect.
+    // Flush that effect before exercising the browser event.
+    await act(async () => {
+      await Promise.resolve()
+    })
+
     const confirmedUnload = new Event("beforeunload", { cancelable: true })
     window.dispatchEvent(confirmedUnload)
     expect(confirmedUnload.defaultPrevented).toBe(false)
