@@ -29,7 +29,8 @@ describe("QueueView", () => {
       expect(screen.getByRole("button", { name })).toBeEnabled()
     }
 
-    expect(screen.getByText("Idle")).toBeInTheDocument()
+    expect(screen.getByText("initial · state")).toBeInTheDocument()
+    expect(screen.getAllByText("Initial state before any operation.").length).toBeGreaterThan(0)
     expect(screen.getByText(/Enqueue, dequeue, and peek are O\(1\)/)).toBeInTheDocument()
 
     const inspector = screen.getByRole("complementary", { name: "Queue inspector" })
@@ -49,8 +50,9 @@ describe("QueueView", () => {
     expect(within(inspector).getByText("3")).toBeInTheDocument()
     expect(within(inspector).getByText("open")).toBeInTheDocument()
 
-    expect(screen.getByText(/No steps yet/)).toBeInTheDocument()
+    expect(screen.getByText("Step 1 of 1")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Play" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Reset trace" })).toBeDisabled()
   })
 
   it("enqueues a value at the tail and records trace frames", () => {
@@ -63,7 +65,7 @@ describe("QueueView", () => {
     expect(screen.getByTestId("queue-item-queue-item-3")).toHaveTextContent("99")
     expect(screen.getByText("enqueue · write")).toBeInTheDocument()
     expect(within(screen.getByRole("list")).getByText("Enqueue 99 at index 3.")).toBeInTheDocument()
-    expect(screen.getByText("Step 1 of 2")).toBeInTheDocument()
+    expect(screen.getByText("Step 2 of 3")).toBeInTheDocument()
 
     const inspector = screen.getByRole("complementary", { name: "Queue inspector" })
 
@@ -71,6 +73,23 @@ describe("QueueView", () => {
     expect(within(inspector).getByText("3")).toBeInTheDocument()
     expect(within(inspector).getByText("4 / 6")).toBeInTheDocument()
     expect(within(inspector).getByText("2")).toBeInTheDocument()
+  })
+
+  it("blocks new operations until the current operation finishes", () => {
+    render(<QueueView />)
+
+    fireEvent.click(screen.getByRole("button", { name: "Enqueue" }))
+
+    expect(screen.getByTestId("operation-availability")).toHaveTextContent(
+      "Finish the current operation to run another.",
+    )
+    expect(screen.getByRole("button", { name: "Enqueue" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Dequeue" })).toBeDisabled()
+
+    finishTrace()
+
+    expect(screen.queryByTestId("operation-availability")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Enqueue" })).toBeEnabled()
   })
 
   it("dequeues the head item and updates the pointers", () => {
@@ -175,7 +194,8 @@ describe("QueueView", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Enter a finite number for the value.")
     expect(screen.getByLabelText("Value")).toHaveAttribute("aria-invalid", "true")
     expect(screen.getByLabelText("Value")).toHaveFocus()
-    expect(screen.getByText(/No steps yet/)).toBeInTheDocument()
+    expect(screen.getByText("Step 1 of 1")).toBeInTheDocument()
+    expect(screen.queryByText("enqueue · write")).not.toBeInTheDocument()
   })
 
   it("changes playback speed with the bracket shortcut", () => {

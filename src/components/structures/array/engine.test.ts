@@ -4,6 +4,7 @@ import {
   appendArray,
   arraySlotId,
   clearArray,
+  createArrayInitialFrame,
   createArrayState,
   insertArray,
   isArrayEmpty,
@@ -96,6 +97,31 @@ describe("createArrayState", () => {
 })
 
 describe("array trace frames", () => {
+  it("creates a genuine initial frame without consuming structural counters", () => {
+    const initial = createArrayState({ initialValues: [1, 2, 3] })
+    const frame = createArrayInitialFrame(initial)
+
+    expect(frame.id).toBe("array-frame-0")
+    expect(frame.operation).toBe("initial")
+    expect(frame.phase).toBe("state")
+    expect(frame.detail).toBe("Initial state before any operation.")
+    expect(frame.feedback).toBe("neutral")
+    expect(frame.highlights).toEqual([])
+    expect(frame.boundary).toBe(true)
+    expect(frame.state.nextFrameId).toBe(1)
+    expect(frame.state.nextItemId).toBe(initial.nextItemId)
+    expect(frame.state.items).toEqual(initial.items)
+    expect(initial.nextFrameId).toBe(0)
+  })
+
+  it("marks only the final frame of an operation as a boundary", () => {
+    const initial = createArrayState({ initialValues: [1, 2, 3] })
+    const frames = insertArray(initial, 1, 9)
+
+    expect(frames.map((frame) => frame.boundary)).toEqual([false, false, true])
+    expect(accessArray(initial, 0)[0].boundary).toBe(true)
+  })
+
   it("uses sequential frame ids and advances the frame counter", () => {
     const initial = createArrayState({ initialValues: [1, 2, 3] })
     const frames = appendArray(initial, 4)
@@ -167,6 +193,7 @@ describe("appendArray", () => {
     expect(frames[0].complexity.time).toBe("O(1)")
     expect(values(frames[0].state)).toEqual([1, 2])
     expect(frames[0].state.capacity).toBe(2)
+    expect(initial.nextFrameId).toBe(0)
   })
 
   it("appends within a static capacity", () => {
@@ -196,6 +223,11 @@ describe("popArray", () => {
     expect(frames[0].phase).toBe("underflow")
     expect(frames[0].feedback).toBe("error")
     expect(frames[0].complexity.time).toBe("O(1)")
+    expect(frames[0].boundary).toBe(true)
+
+    const initial = createArrayState()
+    expect(popArray(initial)[0].state.nextFrameId).toBe(1)
+    expect(initial.nextFrameId).toBe(0)
   })
 
   it("reads and removes the last item", () => {
@@ -244,7 +276,10 @@ describe("accessArray", () => {
       expect(frames[0].phase).toBe("bounds")
       expect(frames[0].feedback).toBe("error")
       expect(values(frames[0].state)).toEqual([5, 15, 25])
+      expect(frames[0].state.nextFrameId).toBe(1)
     }
+
+    expect(initial.nextFrameId).toBe(0)
   })
 
   it("explains that an empty array has no indices", () => {
@@ -316,6 +351,7 @@ describe("insertArray", () => {
     expect(frames[0].phase).toBe("overflow")
     expect(frames[0].feedback).toBe("error")
     expect(values(frames[0].state)).toEqual([1, 2, 3])
+    expect(initial.nextFrameId).toBe(0)
   })
 
   it("rejects invalid insertion indices", () => {
@@ -327,7 +363,10 @@ describe("insertArray", () => {
       expect(frames).toHaveLength(1)
       expect(frames[0].phase).toBe("bounds")
       expect(frames[0].feedback).toBe("error")
+      expect(frames[0].state.nextFrameId).toBe(1)
     }
+
+    expect(initial.nextFrameId).toBe(0)
   })
 })
 
@@ -370,14 +409,19 @@ describe("removeArray", () => {
       expect(frames).toHaveLength(1)
       expect(frames[0].phase).toBe("bounds")
       expect(frames[0].feedback).toBe("error")
+      expect(frames[0].state.nextFrameId).toBe(1)
     }
+
+    expect(initial.nextFrameId).toBe(0)
   })
 
   it("rejects removal from an empty array", () => {
-    const frames = removeArray(createArrayState(), 0)
+    const initial = createArrayState()
+    const frames = removeArray(initial, 0)
 
     expect(frames[0].phase).toBe("bounds")
     expect(frames[0].detail).toContain("the array is empty")
+    expect(initial.nextFrameId).toBe(0)
   })
 })
 
@@ -396,11 +440,13 @@ describe("clearArray", () => {
   })
 
   it("warns when the array is already empty", () => {
-    const frames = clearArray(createArrayState())
+    const initial = createArrayState()
+    const frames = clearArray(initial)
 
     expect(frames).toHaveLength(1)
     expect(frames[0].phase).toBe("noop")
     expect(frames[0].feedback).toBe("warning")
+    expect(initial.nextFrameId).toBe(0)
   })
 })
 
@@ -424,11 +470,13 @@ describe("setArrayMode", () => {
   })
 
   it("reports a no-op when the mode is unchanged", () => {
-    const frames = setArrayMode(createArrayState(), "dynamic")
+    const initial = createArrayState()
+    const frames = setArrayMode(initial, "dynamic")
 
     expect(frames).toHaveLength(1)
     expect(frames[0].phase).toBe("noop")
     expect(frames[0].feedback).toBe("neutral")
+    expect(initial.nextFrameId).toBe(0)
   })
 
   it("overflows after switching a full dynamic array to static mode", () => {

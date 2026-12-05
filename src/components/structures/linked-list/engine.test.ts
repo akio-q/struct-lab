@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   appendLinkedList,
   checkLinkedListIntegrity,
+  createLinkedListInitialFrame,
   createLinkedListState,
   detachLinkedListPointer,
   findLinkedListNode,
@@ -360,6 +361,34 @@ function structuralSnapshot(state: LinkedListState) {
     nextAddress: state.nextAddress,
   }
 }
+
+describe("linked list trace frames", () => {
+  it("creates a genuine initial frame without consuming structural counters", () => {
+    const initial = createLinkedListState({ initialValues: [12, 7, 24] })
+    const frame = createLinkedListInitialFrame(initial)
+
+    expect(frame.id).toBe("linked-list-frame-0")
+    expect(frame.operation).toBe("initial")
+    expect(frame.phase).toBe("state")
+    expect(frame.detail).toBe("Initial state before any operation.")
+    expect(frame.feedback).toBe("neutral")
+    expect(frame.highlights).toEqual([])
+    expect(frame.boundary).toBe(true)
+    expect(frame.state.nextFrameId).toBe(1)
+    expect(frame.state.nextNodeId).toBe(initial.nextNodeId)
+    expect(frame.state.nextAddress).toBe(initial.nextAddress)
+    expect(frame.state.nodes).toEqual(initial.nodes)
+    expect(initial.nextFrameId).toBe(0)
+  })
+
+  it("marks only the final frame of an operation as a boundary", () => {
+    const initial = createLinkedListState({ initialValues: [12, 7] })
+    const frames = prependLinkedList(initial, 5)
+
+    expect(frames.map((frame) => frame.boundary)).toEqual([false, true])
+    expect(traverseLinkedList(initial)[0].boundary).toBe(false)
+  })
+})
 
 describe("prependLinkedList", () => {
   it("prepends a node and relinks the old head", () => {
@@ -1320,6 +1349,7 @@ describe("structural mutation integrity guard", () => {
     ({ operation, run }) => {
       for (const state of [brokenList(), cyclicList()]) {
         const before = structuralSnapshot(state)
+        const nextFrameId = state.nextFrameId
         const frames = run(state)
 
         expect(frames).toHaveLength(1)
@@ -1334,7 +1364,9 @@ describe("structural mutation integrity guard", () => {
         expect(rejected.state.tailId).toBe(state.tailId)
         expect(rejected.state.nextNodeId).toBe(state.nextNodeId)
         expect(rejected.state.nextAddress).toBe(state.nextAddress)
-        expect(rejected.state.nextFrameId).toBe(state.nextFrameId + 1)
+        expect(rejected.state.nextFrameId).toBe(nextFrameId + 1)
+        expect(rejected.boundary).toBe(true)
+        expect(state.nextFrameId).toBe(nextFrameId)
         expect(structuralSnapshot(state)).toEqual(before)
         expect(structuralSnapshot(rejected.state)).toEqual(before)
       }
@@ -1344,6 +1376,7 @@ describe("structural mutation integrity guard", () => {
   it("rejects the detached-next insertion reproduction without allocating", () => {
     const original = createLinkedListState({ initialValues: [1, 2, 3] })
     const broken = finalState(detachLinkedListPointer(original, "linked-list-node-1", "next"))
+    const nextFrameId = broken.nextFrameId
     const frames = insertLinkedListAfter(broken, "linked-list-node-1", 9)
     const [rejected] = frames
 
@@ -1353,6 +1386,8 @@ describe("structural mutation integrity guard", () => {
     expect(rejected.state.tailId).toBe("linked-list-node-3")
     expect(rejected.state.nextNodeId).toBe(broken.nextNodeId)
     expect(rejected.state.nextAddress).toBe(broken.nextAddress)
+    expect(rejected.state.nextFrameId).toBe(nextFrameId + 1)
+    expect(broken.nextFrameId).toBe(nextFrameId)
     expect(rejected.state.nodes).toBe(broken.nodes)
   })
 

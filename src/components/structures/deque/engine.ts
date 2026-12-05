@@ -23,6 +23,12 @@ export interface DequeEngineOptions {
 const DEFAULT_CAPACITY = 6
 const MIN_CAPACITY = 1
 
+export const DEQUE_IDLE_COMPLEXITY: Complexity = {
+  time: "O(1)",
+  space: "O(n)",
+  note: "Push, pop, and peek at both ends are O(1); the deque occupies O(n) space.",
+}
+
 function itemId(index: number): string {
   return `deque-item-${index}`
 }
@@ -109,7 +115,7 @@ interface FrameSpec {
 function buildFrames(initialState: DequeState, specs: readonly FrameSpec[]): DequeFrame[] {
   let nextFrameId = initialState.nextFrameId
 
-  return specs.map((spec) => {
+  return specs.map((spec, index) => {
     const id = `deque-frame-${nextFrameId}`
     const state: DequeState = { ...spec.state, nextFrameId: nextFrameId + 1 }
     nextFrameId += 1
@@ -123,8 +129,26 @@ function buildFrames(initialState: DequeState, specs: readonly FrameSpec[]): Deq
       complexity: spec.complexity,
       highlights: [...(spec.highlights ?? [])],
       feedback: spec.feedback ?? "neutral",
+      boundary: index === specs.length - 1,
     }
   })
+}
+
+/**
+ * Builds the genuine pre-operation frame. It consumes the first frame id and
+ * advances only the frame bookkeeping; structural counters are untouched.
+ */
+export function createDequeInitialFrame(state: DequeState): DequeFrame {
+  return buildFrames(state, [
+    {
+      state,
+      operation: "initial",
+      phase: "state",
+      detail: "Initial state before any operation.",
+      complexity: DEQUE_IDLE_COMPLEXITY,
+      feedback: "neutral",
+    },
+  ])[0]
 }
 
 export function pushFrontDeque(state: DequeState, value: number): DequeFrame[] {

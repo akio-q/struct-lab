@@ -23,6 +23,12 @@ export interface QueueEngineOptions {
 const DEFAULT_CAPACITY = 6
 const MIN_CAPACITY = 1
 
+export const QUEUE_IDLE_COMPLEXITY: Complexity = {
+  time: "O(1)",
+  space: "O(n)",
+  note: "Enqueue, dequeue, and peek are O(1); the queue occupies O(n) space.",
+}
+
 function itemId(index: number): string {
   return `queue-item-${index}`
 }
@@ -109,7 +115,7 @@ interface FrameSpec {
 function buildFrames(initialState: QueueState, specs: readonly FrameSpec[]): QueueFrame[] {
   let nextFrameId = initialState.nextFrameId
 
-  return specs.map((spec) => {
+  return specs.map((spec, index) => {
     const id = `queue-frame-${nextFrameId}`
     const state: QueueState = { ...spec.state, nextFrameId: nextFrameId + 1 }
     nextFrameId += 1
@@ -123,8 +129,26 @@ function buildFrames(initialState: QueueState, specs: readonly FrameSpec[]): Que
       complexity: spec.complexity,
       highlights: [...(spec.highlights ?? [])],
       feedback: spec.feedback ?? "neutral",
+      boundary: index === specs.length - 1,
     }
   })
+}
+
+/**
+ * Builds the genuine pre-operation frame. It consumes the first frame id and
+ * advances only the frame bookkeeping; structural counters are untouched.
+ */
+export function createQueueInitialFrame(state: QueueState): QueueFrame {
+  return buildFrames(state, [
+    {
+      state,
+      operation: "initial",
+      phase: "state",
+      detail: "Initial state before any operation.",
+      complexity: QUEUE_IDLE_COMPLEXITY,
+      feedback: "neutral",
+    },
+  ])[0]
 }
 
 export function enqueueQueue(state: QueueState, value: number): QueueFrame[] {

@@ -29,7 +29,8 @@ describe("StackView", () => {
       expect(screen.getByRole("button", { name })).toBeEnabled()
     }
 
-    expect(screen.getByText("Idle")).toBeInTheDocument()
+    expect(screen.getByText("initial · state")).toBeInTheDocument()
+    expect(screen.getAllByText("Initial state before any operation.").length).toBeGreaterThan(0)
     expect(screen.getByText(/Push, pop, and peek are O\(1\)/)).toBeInTheDocument()
 
     const inspector = screen.getByRole("complementary", { name: "Stack inspector" })
@@ -45,8 +46,9 @@ describe("StackView", () => {
     expect(within(inspector).getByText("3")).toBeInTheDocument()
     expect(within(inspector).getByText("open")).toBeInTheDocument()
 
-    expect(screen.getByText(/No steps yet/)).toBeInTheDocument()
+    expect(screen.getByText("Step 1 of 1")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Play" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Reset trace" })).toBeDisabled()
   })
 
   it("pushes a value and records trace frames", () => {
@@ -59,12 +61,29 @@ describe("StackView", () => {
     expect(screen.getByTestId("stack-slot-3")).toHaveTextContent("99")
     expect(screen.getByText("push · write")).toBeInTheDocument()
     expect(within(screen.getByRole("list")).getByText("Push 99 onto index 3.")).toBeInTheDocument()
-    expect(screen.getByText("Step 1 of 2")).toBeInTheDocument()
+    expect(screen.getByText("Step 2 of 3")).toBeInTheDocument()
 
     const inspector = screen.getByRole("complementary", { name: "Stack inspector" })
 
     expect(within(inspector).getByText("99")).toBeInTheDocument()
     expect(within(inspector).getByText("4 / 6")).toBeInTheDocument()
+  })
+
+  it("blocks new operations until the current operation finishes", () => {
+    render(<StackView />)
+
+    fireEvent.click(screen.getByRole("button", { name: "Push" }))
+
+    expect(screen.getByTestId("operation-availability")).toHaveTextContent(
+      "Finish the current operation to run another.",
+    )
+    expect(screen.getByRole("button", { name: "Push" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Pop" })).toBeDisabled()
+
+    finishTrace()
+
+    expect(screen.queryByTestId("operation-availability")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Push" })).toBeEnabled()
   })
 
   it("pops the top item and updates the pointer inspector", () => {
@@ -150,20 +169,21 @@ describe("StackView", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Enter a finite number for the value.")
     expect(screen.getByLabelText("Value")).toHaveAttribute("aria-invalid", "true")
     expect(screen.getByLabelText("Value")).toHaveFocus()
-    expect(screen.getByText(/No steps yet/)).toBeInTheDocument()
+    expect(screen.getByText("Step 1 of 1")).toBeInTheDocument()
+    expect(screen.queryByText("push · write")).not.toBeInTheDocument()
   })
 
   it("steps and resets the trace with keyboard shortcuts", () => {
     render(<StackView />)
 
     fireEvent.click(screen.getByRole("button", { name: "Push" }))
-    expect(screen.getByText("Step 1 of 2")).toBeInTheDocument()
+    expect(screen.getByText("Step 2 of 3")).toBeInTheDocument()
 
     fireEvent.keyDown(window, { key: "ArrowRight" })
-    expect(screen.getByText("Step 2 of 2")).toBeInTheDocument()
+    expect(screen.getByText("Step 3 of 3")).toBeInTheDocument()
 
     fireEvent.keyDown(window, { key: "Home" })
-    expect(screen.getByText("Step 1 of 2")).toBeInTheDocument()
+    expect(screen.getByText("Step 1 of 3")).toBeInTheDocument()
   })
 
   it("changes playback speed with the bracket shortcut", () => {
@@ -180,13 +200,13 @@ describe("StackView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Push" }))
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Step 1 of 2: push, write. Push 42 onto index 3.",
+      "Step 2 of 3: push, write. Push 42 onto index 3.",
     )
 
     fireEvent.keyDown(window, { key: "ArrowRight" })
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Step 2 of 2: push, complete. Pushed 42; top is index 3, depth 4 of 6.",
+      "Step 3 of 3: push, complete. Pushed 42; top is index 3, depth 4 of 6.",
     )
   })
 })

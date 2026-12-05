@@ -71,6 +71,12 @@ const FIRST_NODE_SEQUENCE = 1
 const FIRST_ADDRESS = 0x1000
 const ADDRESS_STEP = 0x10
 
+export const LINKED_LIST_IDLE_COMPLEXITY: Complexity = {
+  time: "O(1)",
+  space: "O(n)",
+  note: "Prepend and append are O(1); inserting or removing a known node rewires a constant number of pointers. The list occupies O(n) space.",
+}
+
 export function linkedListNodeId(sequence: number): string {
   return `linked-list-node-${sequence}`
 }
@@ -367,7 +373,7 @@ function buildFrames(
 ): LinkedListFrame[] {
   let nextFrameId = initialState.nextFrameId
 
-  return specs.map((spec) => {
+  return specs.map((spec, index) => {
     const id = `linked-list-frame-${nextFrameId}`
     const state: LinkedListState = { ...spec.state, nextFrameId: nextFrameId + 1 }
     nextFrameId += 1
@@ -381,8 +387,26 @@ function buildFrames(
       complexity: spec.complexity,
       highlights: [...(spec.highlights ?? [])],
       feedback: spec.feedback ?? "neutral",
+      boundary: index === specs.length - 1,
     }
   })
+}
+
+/**
+ * Builds the genuine pre-operation frame. It consumes the first frame id and
+ * advances only the frame bookkeeping; node and address counters are untouched.
+ */
+export function createLinkedListInitialFrame(state: LinkedListState): LinkedListFrame {
+  return buildFrames(state, [
+    {
+      state,
+      operation: "initial",
+      phase: "state",
+      detail: "Initial state before any operation.",
+      complexity: LINKED_LIST_IDLE_COMPLEXITY,
+      feedback: "neutral",
+    },
+  ])[0]
 }
 
 interface CreatedLinkedListNode {

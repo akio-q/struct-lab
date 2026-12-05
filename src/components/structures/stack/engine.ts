@@ -23,6 +23,12 @@ export interface StackEngineOptions {
 const DEFAULT_CAPACITY = 6
 const MIN_CAPACITY = 1
 
+export const STACK_IDLE_COMPLEXITY: Complexity = {
+  time: "O(1)",
+  space: "O(n)",
+  note: "Push, pop, and peek are O(1); the stack occupies O(n) space.",
+}
+
 function itemId(index: number): string {
   return `stack-item-${index}`
 }
@@ -99,7 +105,7 @@ interface FrameSpec {
 function buildFrames(initialState: StackState, specs: readonly FrameSpec[]): StackFrame[] {
   let nextFrameId = initialState.nextFrameId
 
-  return specs.map((spec) => {
+  return specs.map((spec, index) => {
     const id = `stack-frame-${nextFrameId}`
     const state: StackState = { ...spec.state, nextFrameId: nextFrameId + 1 }
     nextFrameId += 1
@@ -113,8 +119,26 @@ function buildFrames(initialState: StackState, specs: readonly FrameSpec[]): Sta
       complexity: spec.complexity,
       highlights: [...(spec.highlights ?? [])],
       feedback: spec.feedback ?? "neutral",
+      boundary: index === specs.length - 1,
     }
   })
+}
+
+/**
+ * Builds the genuine pre-operation frame. It consumes the first frame id and
+ * advances only the frame bookkeeping; structural counters are untouched.
+ */
+export function createStackInitialFrame(state: StackState): StackFrame {
+  return buildFrames(state, [
+    {
+      state,
+      operation: "initial",
+      phase: "state",
+      detail: "Initial state before any operation.",
+      complexity: STACK_IDLE_COMPLEXITY,
+      feedback: "neutral",
+    },
+  ])[0]
 }
 
 export function pushStack(state: StackState, value: number): StackFrame[] {

@@ -5,6 +5,7 @@ import {
   canStepTraceForward,
   createTrace,
   currentTraceFrame,
+  isTraceOperationBoundary,
   resetTrace,
   selectTraceFrame,
   stepTraceBack,
@@ -12,7 +13,7 @@ import {
 } from "@/lib/structures/trace"
 import type { TraceFrame } from "@/lib/structures/types"
 
-function frame(id: string): TraceFrame<string> {
+function frame(id: string, boundary = false): TraceFrame<string> {
   return {
     id,
     state: id,
@@ -22,10 +23,11 @@ function frame(id: string): TraceFrame<string> {
     complexity: { time: "O(1)", space: "O(n)", note: "Test frame." },
     highlights: [],
     feedback: "neutral",
+    boundary,
   }
 }
 
-const frames = [frame("a"), frame("b"), frame("c")]
+const frames = [frame("a"), frame("b"), frame("c", true)]
 
 describe("trace history", () => {
   it("creates an empty trace with a cursor before the first frame", () => {
@@ -109,5 +111,12 @@ describe("trace history", () => {
     expect(selectTraceFrame(trace, 99).cursor).toBe(2)
     expect(selectTraceFrame(trace, 1.9).cursor).toBe(1)
     expect(selectTraceFrame(trace, Number.NaN)).toBe(trace)
+  })
+
+  it("treats only explicitly marked frames as operation boundaries", () => {
+    expect(isTraceOperationBoundary(frames[0])).toBe(false)
+    expect(isTraceOperationBoundary(frames[2])).toBe(true)
+    expect(isTraceOperationBoundary(null)).toBe(false)
+    expect(isTraceOperationBoundary(undefined)).toBe(false)
   })
 })

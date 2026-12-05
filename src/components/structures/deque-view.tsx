@@ -6,7 +6,9 @@ import { CircleDashed } from "lucide-react"
 import { DequeCanvas } from "@/components/structures/deque/canvas"
 import {
   clearDeque,
+  createDequeInitialFrame,
   createDequeState,
+  DEQUE_IDLE_COMPLEXITY,
   dequeBackIndex,
   dequeBackItem,
   dequeFrontIndex,
@@ -19,6 +21,7 @@ import {
   popFrontDeque,
   pushBackDeque,
   pushFrontDeque,
+  type DequeFrame,
   type DequeState,
 } from "@/components/structures/deque/engine"
 import { ComplexityBadge } from "@/components/structures/shared/complexity-badge"
@@ -33,16 +36,10 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts"
 import { useTracePlayer } from "@/hooks/use-trace-player"
-import type { Complexity, PointerEntry } from "@/lib/structures/types"
+import type { PointerEntry } from "@/lib/structures/types"
 
 const INITIAL_VALUES = [12, 7, 24] as const
 const DEQUE_CAPACITY = 6
-
-const IDLE_COMPLEXITY: Complexity = {
-  time: "O(1)",
-  space: "O(n)",
-  note: "Push, pop, and peek at both ends are O(1); the deque occupies O(n) space.",
-}
 
 function parseFiniteNumber(input: string): number | null {
   if (input.trim() === "") {
@@ -59,14 +56,20 @@ export interface DequeViewProps {
 }
 
 export function DequeView({ active = true }: DequeViewProps) {
-  const [initialState] = useState<DequeState>(() =>
-    createDequeState({ capacity: DEQUE_CAPACITY, initialValues: INITIAL_VALUES }),
+  const [initialFrame] = useState<DequeFrame>(() =>
+    createDequeInitialFrame(
+      createDequeState({ capacity: DEQUE_CAPACITY, initialValues: INITIAL_VALUES }),
+    ),
   )
   const [valueInput, setValueInput] = useState("42")
   const [inputError, setInputError] = useState<string | null>(null)
   const valueInputRef = useRef<HTMLInputElement>(null)
   const reduceMotion = useReducedMotion()
-  const player = useTracePlayer<DequeState>({ active, autoPlay: !reduceMotion })
+  const player = useTracePlayer<DequeState>({
+    active,
+    autoPlay: !reduceMotion,
+    initialFrames: [initialFrame],
+  })
   useKeyboardShortcuts({
     active,
     speed: player.speed,
@@ -76,11 +79,12 @@ export function DequeView({ active = true }: DequeViewProps) {
     onReset: player.reset,
     onSpeedChange: player.setSpeed,
   })
-  const state = player.frame?.state ?? initialState
+  const state = player.frame?.state ?? initialFrame.state
   const valueId = useId()
   const errorId = useId()
 
-  const complexity = player.frame?.complexity ?? IDLE_COMPLEXITY
+  const complexity = player.frame?.complexity ?? DEQUE_IDLE_COMPLEXITY
+  const canDispatch = player.canDispatch
   const isEmpty = isDequeEmpty(state)
   const isFull = isDequeFull(state)
   const frontIndex = dequeFrontIndex(state)
@@ -127,7 +131,15 @@ export function DequeView({ active = true }: DequeViewProps) {
     }
   }
 
+  function dispatch(frames: DequeFrame[]): boolean {
+    return player.appendFrames(frames, player.dispatchAuthorization)
+  }
+
   function handlePushFront() {
+    if (!canDispatch) {
+      return
+    }
+
     const value = parseFiniteNumber(valueInput)
 
     if (value === null) {
@@ -136,11 +148,16 @@ export function DequeView({ active = true }: DequeViewProps) {
       return
     }
 
-    setInputError(null)
-    player.appendFrames(pushFrontDeque(state, value))
+    if (dispatch(pushFrontDeque(state, value))) {
+      setInputError(null)
+    }
   }
 
   function handlePushBack() {
+    if (!canDispatch) {
+      return
+    }
+
     const value = parseFiniteNumber(valueInput)
 
     if (value === null) {
@@ -149,33 +166,59 @@ export function DequeView({ active = true }: DequeViewProps) {
       return
     }
 
-    setInputError(null)
-    player.appendFrames(pushBackDeque(state, value))
+    if (dispatch(pushBackDeque(state, value))) {
+      setInputError(null)
+    }
   }
 
   function handlePopFront() {
-    setInputError(null)
-    player.appendFrames(popFrontDeque(state))
+    if (!canDispatch) {
+      return
+    }
+
+    if (dispatch(popFrontDeque(state))) {
+      setInputError(null)
+    }
   }
 
   function handlePopBack() {
-    setInputError(null)
-    player.appendFrames(popBackDeque(state))
+    if (!canDispatch) {
+      return
+    }
+
+    if (dispatch(popBackDeque(state))) {
+      setInputError(null)
+    }
   }
 
   function handlePeekFront() {
-    setInputError(null)
-    player.appendFrames(peekFrontDeque(state))
+    if (!canDispatch) {
+      return
+    }
+
+    if (dispatch(peekFrontDeque(state))) {
+      setInputError(null)
+    }
   }
 
   function handlePeekBack() {
-    setInputError(null)
-    player.appendFrames(peekBackDeque(state))
+    if (!canDispatch) {
+      return
+    }
+
+    if (dispatch(peekBackDeque(state))) {
+      setInputError(null)
+    }
   }
 
   function handleClear() {
-    setInputError(null)
-    player.appendFrames(clearDeque(state))
+    if (!canDispatch) {
+      return
+    }
+
+    if (dispatch(clearDeque(state))) {
+      setInputError(null)
+    }
   }
 
   return (
@@ -261,28 +304,67 @@ export function DequeView({ active = true }: DequeViewProps) {
             ) : null}
 
             <div className="mt-3 flex flex-wrap gap-1.5">
-              <Button type="button" size="sm" onClick={handlePushFront}>
+              <Button type="button" size="sm" onClick={handlePushFront} disabled={!canDispatch}>
                 Push front
               </Button>
-              <Button type="button" size="sm" onClick={handlePushBack}>
+              <Button type="button" size="sm" onClick={handlePushBack} disabled={!canDispatch}>
                 Push back
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={handlePopFront}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handlePopFront}
+                disabled={!canDispatch}
+              >
                 Pop front
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={handlePopBack}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handlePopBack}
+                disabled={!canDispatch}
+              >
                 Pop back
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={handlePeekFront}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handlePeekFront}
+                disabled={!canDispatch}
+              >
                 Peek front
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={handlePeekBack}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handlePeekBack}
+                disabled={!canDispatch}
+              >
                 Peek back
               </Button>
-              <Button type="button" size="sm" variant="destructive" onClick={handleClear}>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                onClick={handleClear}
+                disabled={!canDispatch}
+              >
                 Clear
               </Button>
             </div>
+
+            {!canDispatch ? (
+              <p
+                data-testid="operation-availability"
+                className="mt-2 text-[11px] text-muted-foreground"
+              >
+                Finish the current operation to run another.
+              </p>
+            ) : null}
           </div>
         </div>
       </StageFrame>

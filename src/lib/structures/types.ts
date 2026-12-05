@@ -48,6 +48,11 @@ export interface TraceFrame<S> extends StepLogEntry {
   state: S
   complexity: Complexity
   highlights: Highlight[]
+  /**
+   * True only for the final frame of an operation (and for a genuine initial
+   * frame). New operations may only be dispatched from a boundary.
+   */
+  boundary: boolean
 }
 
 export interface Trace<S> {

@@ -7,12 +7,14 @@ import { LinkedListCanvas } from "@/components/structures/linked-list/canvas"
 import {
   appendLinkedList,
   checkLinkedListIntegrity,
+  createLinkedListInitialFrame,
   createLinkedListState,
   findLinkedListNode,
   formatLinkedListAddress,
   insertLinkedListAfter,
   insertLinkedListBefore,
   isLinkedListEmpty,
+  LINKED_LIST_IDLE_COMPLEXITY,
   linkedListHeadNode,
   linkedListTailNode,
   prependLinkedList,
@@ -36,15 +38,9 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts"
 import { useTracePlayer } from "@/hooks/use-trace-player"
-import type { Complexity, PointerEntry } from "@/lib/structures/types"
+import type { PointerEntry } from "@/lib/structures/types"
 
 const INITIAL_VALUES = [12, 7, 24] as const
-
-const IDLE_COMPLEXITY: Complexity = {
-  time: "O(1)",
-  space: "O(n)",
-  note: "Prepend and append are O(1); inserting or removing a known node rewires a constant number of pointers. The list occupies O(n) space.",
-}
 
 function parseFiniteNumber(input: string): number | null {
   if (input.trim() === "") {
@@ -61,39 +57,54 @@ export interface LinkedListViewProps {
 }
 
 export function LinkedListView({ active = true }: LinkedListViewProps) {
-  const [initialState] = useState<LinkedListState>(() =>
-    createLinkedListState({ initialValues: INITIAL_VALUES }),
+  const [initialFrame] = useState<LinkedListFrame>(() =>
+    createLinkedListInitialFrame(createLinkedListState({ initialValues: INITIAL_VALUES })),
   )
   const [valueInput, setValueInput] = useState("42")
-  const [targetInput, setTargetInput] = useState(() => initialState.nodes[0]?.id ?? "")
+  const [targetInput, setTargetInput] = useState("")
   const [inputError, setInputError] = useState<string | null>(null)
   const [selectedPointer, setSelectedPointer] = useState<LinkedListPointerRef | null>(null)
   const valueInputRef = useRef<HTMLInputElement>(null)
   const reduceMotion = useReducedMotion()
-  const player = useTracePlayer<LinkedListState>({ active, autoPlay: !reduceMotion })
+  const player = useTracePlayer<LinkedListState>({
+    active,
+    autoPlay: !reduceMotion,
+    initialFrames: [initialFrame],
+    onFrameChange: useCallback((frame: LinkedListFrame | null) => {
+      const nodes = frame?.state.nodes ?? []
+      // Pure queued updates compose even if a missing snapshot is immediately
+      // followed by a branch reusing the node ID within the same React batch.
+      setTargetInput((current) => (nodes.some((node) => node.id === current) ? current : ""))
+      setSelectedPointer((current) =>
+        current && nodes.some((node) => node.id === current.nodeId) ? current : null,
+      )
+    }, []),
+  })
   const { appendFrames } = player
   useKeyboardShortcuts({
     active,
     speed: player.speed,
     onTogglePlay: player.togglePlay,
-    onStepBack: player.stepBack,
-    onStepForward: player.stepForward,
+    onStepBack: handleStepBack,
+    onStepForward: handleStepForward,
     onReset: handleReset,
     onSpeedChange: player.setSpeed,
   })
-  const state = player.frame?.state ?? initialState
+  const state = player.frame?.state ?? initialFrame.state
   const valueId = useId()
   const targetId = useId()
   const errorId = useId()
 
-  const complexity = player.frame?.complexity ?? IDLE_COMPLEXITY
+  const complexity = player.frame?.complexity ?? LINKED_LIST_IDLE_COMPLEXITY
+  const canDispatch = player.canDispatch
+  const dispatchAuthorization = player.dispatchAuthorization
   const isEmpty = isLinkedListEmpty(state)
   const headNode = linkedListHeadNode(state)
   const tailNode = linkedListTailNode(state)
   const integrity = checkLinkedListIntegrity(state)
   const canMutate = integrity.status === "ok"
   const activeTargetId =
-    state.nodes.find((node) => node.id === targetInput)?.id ?? state.nodes[0]?.id ?? ""
+    targetInput !== "" && findLinkedListNode(state, targetInput) ? targetInput : ""
 
   const selectedNode = selectedPointer ? findLinkedListNode(state, selectedPointer.nodeId) : null
   const selectedTargetId =
@@ -147,11 +158,27 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
 
   const runOperation = useCallback(
     (frames: LinkedListFrame[]) => {
-      setInputError(null)
-      setSelectedPointer(null)
-      appendFrames(frames)
+      if (!canDispatch) {
+        return false
+      }
+
+      const accepted = appendFrames(frames, dispatchAuthorization)
+
+      if (accepted) {
+        const finalState = frames[frames.length - 1]?.state
+
+        setInputError(null)
+        setSelectedPointer(null)
+
+        // A node removed by this operation can never be a valid target again.
+        if (finalState && targetInput !== "" && !findLinkedListNode(finalState, targetInput)) {
+          setTargetInput("")
+        }
+      }
+
+      return accepted
     },
-    [appendFrames],
+    [appendFrames, canDispatch, dispatchAuthorization, targetInput],
   )
 
   function readValue(): number | null {
@@ -167,7 +194,7 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
   }
 
   function handlePrepend() {
-    if (!canMutate) {
+    if (!canDispatch || !canMutate) {
       return
     }
 
@@ -181,7 +208,7 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
   }
 
   function handleAppend() {
-    if (!canMutate) {
+    if (!canDispatch || !canMutate) {
       return
     }
 
@@ -195,7 +222,7 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
   }
 
   function handleInsertBefore() {
-    if (!canMutate) {
+    if (!canDispatch || !canMutate) {
       return
     }
 
@@ -209,7 +236,7 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
   }
 
   function handleInsertAfter() {
-    if (!canMutate) {
+    if (!canDispatch || !canMutate) {
       return
     }
 
@@ -223,7 +250,7 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
   }
 
   function handleRemove() {
-    if (!canMutate || activeTargetId === "") {
+    if (!canDispatch || !canMutate || activeTargetId === "") {
       return
     }
 
@@ -231,12 +258,20 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
   }
 
   function handleTraverse() {
+    if (!canDispatch) {
+      return
+    }
+
     runOperation(traverseLinkedList(state))
   }
 
   const handleRepair = useCallback(() => {
+    if (!canDispatch) {
+      return
+    }
+
     runOperation(repairLinkedListLinks(state))
-  }, [runOperation, state])
+  }, [canDispatch, runOperation, state])
 
   const handlePointerSelect = useCallback((pointer: LinkedListPointerRef) => {
     setSelectedPointer((current) =>
@@ -248,7 +283,7 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
 
   const handleRelinkTarget = useCallback(
     (nodeId: string) => {
-      if (!selectedPointer) {
+      if (!canDispatch || !selectedPointer) {
         return
       }
 
@@ -256,10 +291,29 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
         relinkLinkedListPointer(state, selectedPointer.nodeId, selectedPointer.direction, nodeId),
       )
     },
-    [runOperation, selectedPointer, state],
+    [canDispatch, runOperation, selectedPointer, state],
   )
 
+  function handleStepForward() {
+    setTargetInput("")
+    setSelectedPointer(null)
+    player.stepForward()
+  }
+
+  function handleStepBack() {
+    setTargetInput("")
+    setSelectedPointer(null)
+    player.stepBack()
+  }
+
+  function handleSelectFrame(index: number) {
+    setTargetInput("")
+    setSelectedPointer(null)
+    player.selectFrame(index)
+  }
+
   function handleReset() {
+    setTargetInput("")
     setSelectedPointer(null)
     player.reset()
   }
@@ -288,9 +342,9 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
           highlights={player.frame?.highlights}
           feedback={player.frame?.feedback}
           selectedPointer={selectedPointer}
-          onPointerSelect={handlePointerSelect}
-          onRelinkTarget={selectedPointer ? handleRelinkTarget : undefined}
-          onRepair={handleRepair}
+          onPointerSelect={canDispatch ? handlePointerSelect : undefined}
+          onRelinkTarget={selectedPointer && canDispatch ? handleRelinkTarget : undefined}
+          onRepair={canDispatch ? handleRepair : undefined}
         />
 
         {isEmpty ? (
@@ -369,11 +423,16 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
                       No nodes
                     </option>
                   ) : (
-                    state.nodes.map((node) => (
-                      <option key={node.id} value={node.id} className="bg-panel text-foreground">
-                        {node.value} · {node.address}
+                    <>
+                      <option value="" disabled className="bg-panel text-foreground">
+                        Select node
                       </option>
-                    ))
+                      {state.nodes.map((node) => (
+                        <option key={node.id} value={node.id} className="bg-panel text-foreground">
+                          {node.value} · {node.address}
+                        </option>
+                      ))}
+                    </>
                   )}
                 </select>
               </div>
@@ -386,7 +445,12 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
             ) : null}
 
             <div className="mt-3 flex flex-wrap gap-1.5">
-              <Button type="button" size="sm" onClick={handlePrepend} disabled={!canMutate}>
+              <Button
+                type="button"
+                size="sm"
+                onClick={handlePrepend}
+                disabled={!canDispatch || !canMutate}
+              >
                 Prepend
               </Button>
               <Button
@@ -394,7 +458,7 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
                 size="sm"
                 variant="outline"
                 onClick={handleAppend}
-                disabled={!canMutate}
+                disabled={!canDispatch || !canMutate}
               >
                 Append
               </Button>
@@ -403,7 +467,7 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
                 size="sm"
                 variant="outline"
                 onClick={handleInsertBefore}
-                disabled={isEmpty || !canMutate}
+                disabled={!canDispatch || !canMutate || activeTargetId === ""}
               >
                 Insert before
               </Button>
@@ -412,7 +476,7 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
                 size="sm"
                 variant="outline"
                 onClick={handleInsertAfter}
-                disabled={isEmpty || !canMutate}
+                disabled={!canDispatch || !canMutate || activeTargetId === ""}
               >
                 Insert after
               </Button>
@@ -421,14 +485,29 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
                 size="sm"
                 variant="destructive"
                 onClick={handleRemove}
-                disabled={isEmpty || !canMutate}
+                disabled={!canDispatch || !canMutate || activeTargetId === ""}
               >
                 Remove
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={handleTraverse}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleTraverse}
+                disabled={!canDispatch}
+              >
                 Traverse
               </Button>
             </div>
+
+            {!canDispatch ? (
+              <p
+                data-testid="operation-availability"
+                className="mt-2 text-[11px] text-muted-foreground"
+              >
+                Finish the current operation to run another.
+              </p>
+            ) : null}
 
             <p className="mt-2 text-[11px] text-pretty text-muted-foreground">
               Insert and remove act on the target node. Select a pointer dot on the canvas to relink
@@ -515,7 +594,7 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
           <StepLog
             entries={player.trace.frames}
             cursor={player.trace.cursor}
-            onSelect={player.selectFrame}
+            onSelect={handleSelectFrame}
             className="max-h-56 overflow-y-auto overscroll-y-contain pr-1"
           />
         </InspectorSection>
@@ -527,8 +606,8 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
             cursor={player.trace.cursor}
             total={player.trace.frames.length}
             onTogglePlay={player.togglePlay}
-            onStepBack={player.stepBack}
-            onStepForward={player.stepForward}
+            onStepBack={handleStepBack}
+            onStepForward={handleStepForward}
             onReset={handleReset}
             onSpeedChange={player.setSpeed}
           />

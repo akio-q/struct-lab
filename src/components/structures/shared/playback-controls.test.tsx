@@ -57,6 +57,22 @@ describe("PlaybackControls", () => {
 
     expect(screen.getByRole("button", { name: "Step back" })).toBeDisabled()
     expect(screen.getByRole("button", { name: "Step forward" })).toBeEnabled()
+    expect(screen.getByRole("button", { name: "Reset trace" })).toBeDisabled()
+  })
+
+  it("disables play when fewer than two frames exist", () => {
+    renderControls({ cursor: 0, total: 1 })
+
+    expect(screen.getByRole("button", { name: "Play" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Reset trace" })).toBeDisabled()
+    expect(screen.getByText("Step 1 of 1")).toBeInTheDocument()
+  })
+
+  it("enables reset while playing even at the first frame", () => {
+    renderControls({ status: "playing", cursor: 0 })
+
+    expect(screen.getByRole("button", { name: "Pause" })).toBeEnabled()
+    expect(screen.getByRole("button", { name: "Reset trace" })).toBeEnabled()
   })
 
   it("disables forward and reset actions at the end of a trace", () => {

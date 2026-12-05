@@ -28,6 +28,12 @@ const DEFAULT_STATIC_CAPACITY = 8
 const DEFAULT_DYNAMIC_CAPACITY = 4
 const MIN_CAPACITY = 1
 
+export const ARRAY_IDLE_COMPLEXITY: Complexity = {
+  time: "O(1)",
+  space: "O(n)",
+  note: "Indexed access is O(1); the array occupies O(n) space.",
+}
+
 function itemId(index: number): string {
   return `array-item-${index}`
 }
@@ -127,7 +133,7 @@ interface FrameSpec {
 function buildFrames(initialState: ArrayState, specs: readonly FrameSpec[]): ArrayFrame[] {
   let nextFrameId = initialState.nextFrameId
 
-  return specs.map((spec) => {
+  return specs.map((spec, index) => {
     const id = `array-frame-${nextFrameId}`
     const state: ArrayState = { ...spec.state, nextFrameId: nextFrameId + 1 }
     nextFrameId += 1
@@ -141,8 +147,26 @@ function buildFrames(initialState: ArrayState, specs: readonly FrameSpec[]): Arr
       complexity: spec.complexity,
       highlights: [...(spec.highlights ?? [])],
       feedback: spec.feedback ?? "neutral",
+      boundary: index === specs.length - 1,
     }
   })
+}
+
+/**
+ * Builds the genuine pre-operation frame. It consumes the first frame id and
+ * advances only the frame bookkeeping; structural counters are untouched.
+ */
+export function createArrayInitialFrame(state: ArrayState): ArrayFrame {
+  return buildFrames(state, [
+    {
+      state,
+      operation: "initial",
+      phase: "state",
+      detail: "Initial state before any operation.",
+      complexity: ARRAY_IDLE_COMPLEXITY,
+      feedback: "neutral",
+    },
+  ])[0]
 }
 
 function growCapacity(state: ArrayState): ArrayState {

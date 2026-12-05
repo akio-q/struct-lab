@@ -34,6 +34,8 @@ export function PlaybackControls({
   const canStepBack = hasFrames && cursor > 0
   const canStepForward = hasFrames && cursor < total - 1
   const isPlaying = status === "playing"
+  const canPlay = total >= 2
+  const canReset = hasFrames && (cursor > 0 || isPlaying)
   const currentStep = hasFrames ? Math.min(Math.max(cursor, 0), total - 1) + 1 : 0
 
   return (
@@ -56,7 +58,7 @@ export function PlaybackControls({
           variant="secondary"
           size="icon"
           onClick={onTogglePlay}
-          disabled={!hasFrames}
+          disabled={!canPlay}
           aria-label={isPlaying ? "Pause" : "Play"}
           aria-keyshortcuts="Space"
           title={isPlaying ? "Pause (Space)" : "Play (Space)"}
@@ -80,7 +82,7 @@ export function PlaybackControls({
           variant="ghost"
           size="icon"
           onClick={onReset}
-          disabled={!hasFrames}
+          disabled={!canReset}
           aria-label="Reset trace"
           aria-keyshortcuts="Home"
           title="Reset trace (Home)"

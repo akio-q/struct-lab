@@ -13,6 +13,7 @@ function frame(): TraceFrame<string> {
     complexity: { time: "O(1)", space: "O(n)", note: "Push is O(1)." },
     highlights: [],
     feedback: "neutral",
+    boundary: true,
   }
 }
 
