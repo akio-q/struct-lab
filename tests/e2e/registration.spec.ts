@@ -86,6 +86,31 @@ test("validation blocks submission and focuses the first invalid field", async (
   expect(posts).toBe(0)
 })
 
+test("Unicode registration validation rejects unsupported and no-visible-content input", async ({
+  page,
+}) => {
+  let posts = 0
+  await mockCreateStudent(page, async (route) => {
+    if (route.request().method() === "POST") posts += 1
+    await route.abort()
+  })
+
+  await openRegistration(page)
+  await fillForm(page, "\u200B")
+  await page.getByRole("button", { name: "Register student" }).click()
+
+  await expect(
+    page.getByText("Full name contains characters that are not supported."),
+  ).toBeVisible()
+  expect(posts).toBe(0)
+
+  await fillForm(page, "Sample Student", "\u200D")
+  await page.getByRole("button", { name: "Register student" }).click()
+
+  await expect(page.getByText("Enter a group that includes visible characters.")).toBeVisible()
+  expect(posts).toBe(0)
+})
+
 test("successful registration renders the server receipt and trims input", async ({ page }) => {
   let posts = 0
   let payload: unknown

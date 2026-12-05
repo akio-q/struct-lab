@@ -134,6 +134,17 @@ describe("registration form submission", () => {
     expect(createStudentMock).not.toHaveBeenCalled()
   })
 
+  it("shows an inline error for invisible input without calling createStudent", () => {
+    render(<RegistrationForm />)
+
+    fillForm("\u200B")
+    submitForm()
+
+    expect(screen.getByText("Full name contains characters that are not supported.")).toBeVisible()
+    expect(screen.getByLabelText("Full name")).toHaveFocus()
+    expect(createStudentMock).not.toHaveBeenCalled()
+  })
+
   it("disables the submit button while a request is pending", async () => {
     const request = deferred<Student>()
     createStudentMock.mockReturnValue(request.promise)
@@ -212,6 +223,44 @@ describe("registration API failures", () => {
     expect(screen.getByLabelText("Full name")).toHaveAttribute("aria-invalid", "true")
     expect(screen.getByLabelText("Full name")).toHaveFocus()
     expect(screen.getByRole("button", { name: "Register student" })).toBeEnabled()
+    expect(createStudentMock).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    [
+      "fullName contains unsupported characters",
+      "Full name",
+      "Full name contains characters that are not supported.",
+    ],
+    [
+      "fullName must contain visible characters",
+      "Full name",
+      "Enter a full name that includes visible characters.",
+    ],
+    [
+      "group contains unsupported characters",
+      "Group",
+      "Group contains characters that are not supported.",
+    ],
+    [
+      "group must contain visible characters",
+      "Group",
+      "Enter a group that includes visible characters.",
+    ],
+  ])("maps HTTP 400 %s to its inline field error", async (serverMessage, label, inlineMessage) => {
+    createStudentMock.mockRejectedValue(
+      new ApiError("http", "The request was rejected.", { status: 400, serverMessage }),
+    )
+    render(<RegistrationForm />)
+
+    fillForm()
+    submitForm()
+
+    expect(await screen.findByText(inlineMessage)).toBeVisible()
+    const field = screen.getByLabelText(label)
+    expect(field).toHaveAttribute("aria-invalid", "true")
+    expect(field).toHaveAccessibleDescription(expect.stringContaining(inlineMessage))
+    expect(field).toHaveFocus()
     expect(createStudentMock).toHaveBeenCalledTimes(1)
   })
 
@@ -371,6 +420,12 @@ describe("registration safety", () => {
 
     submitForm()
     await screen.findByRole("heading", { name: "Registration confirmed" })
+
+    // The success state removes the beforeunload listener in a passive effect.
+    // Flush that effect before exercising the browser event.
+    await act(async () => {
+      await Promise.resolve()
+    })
 
     const confirmedUnload = new Event("beforeunload", { cancelable: true })
     window.dispatchEvent(confirmedUnload)
