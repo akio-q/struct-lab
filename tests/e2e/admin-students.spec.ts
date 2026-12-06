@@ -561,11 +561,15 @@ test("expired local session requires explicit Retry Renewal and then loads page 
   baseURL,
 }) => {
   const api = await mockAdminStudents(page, baseURL!)
-  const wire = await signIn(page, context, baseURL!, shortLivedSyntheticTokens(8))
+  await page.clock.install()
+  const wire = await signIn(page, context, baseURL!, shortLivedSyntheticTokens(90))
+  await page.clock.fastForward(90_000)
 
-  await expect(page.getByRole("heading", { name: "Session Needs Renewal" })).toBeVisible({
-    timeout: 15_000,
-  })
+  await expect(page.getByRole("heading", { name: "Session Needs Renewal" })).toBeVisible()
+  await expect(page.getByRole("status")).toContainText(
+    "Your session has expired. Try renewing it to continue.",
+  )
+  expect(wire.operations).not.toContain("InitiateAuth:REFRESH_TOKEN_AUTH")
 
   await page.evaluate((href) => {
     const next = Reflect.get(window, "next") as
@@ -574,21 +578,23 @@ test("expired local session requires explicit Retry Renewal and then loads page 
   }, PROTECTED_ADMIN_PATHNAME)
   await expect(page.getByRole("heading", { level: 1, name: "Students" })).toBeVisible()
 
-  await expect(
-    page.getByText(
-      "Your session needs renewal. Retry renewal to load the listing from the first page.",
-    ),
-  ).toBeVisible()
+  await expect(page.getByRole("status")).toContainText(
+    "Your session has expired. Try renewing it to continue.",
+  )
   await expect(page.getByRole("table")).toHaveCount(0)
   await expect(page.getByText(/records loaded/)).toHaveCount(0)
+  const retryRenewal = page.getByRole("button", { name: "Retry Renewal", exact: true })
+  await page.getByRole("button", { name: "Sign Out", exact: true }).press("Tab")
+  await expect(retryRenewal).toBeFocused()
   expect(api.requests).toEqual([])
+  expect(wire.operations).not.toContain("InitiateAuth:REFRESH_TOKEN_AUTH")
 
   const restarted = [student(91)]
   api.expect({ cursor: null, body: studentsPage(restarted, null) })
   wire.enqueue("InitiateAuth:REFRESH_TOKEN_AUTH", {
     AuthenticationResult: syntheticTokens({ drift: 15, omitRefresh: true }),
   })
-  await page.getByRole("button", { name: "Retry Renewal", exact: true }).click()
+  await page.keyboard.press("Enter")
 
   await expect(page.getByText(restarted[0].fullName, { exact: true })).toBeVisible()
   await expect(page.getByText("1 records loaded · Not a total student count")).toBeVisible()
@@ -868,6 +874,7 @@ test("a recoverable renewal failure suppresses records until explicit Retry Rene
   const original = syntheticTokens()
   const replacement = syntheticTokens({ drift: 15, omitRefresh: true })
   expect(original.AccessToken === replacement.AccessToken).toBe(false)
+  await page.clock.install()
   const api = await mockAdminStudents(page, baseURL!)
   api.expect({
     cursor: null,
@@ -893,16 +900,21 @@ test("a recoverable renewal failure suppresses records until explicit Retry Rene
   await expect(page.getByText(PAGE_ONE[0].fullName, { exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Load More", exact: true }).click()
 
-  await expect(
-    page.getByText(
-      "Your session needs renewal. Retry renewal to load the listing from the first page.",
-    ),
-  ).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole("status")).toContainText(
+    "The session could not be renewed. Try again.",
+    {
+      timeout: 20_000,
+    },
+  )
+  await expect(page.getByRole("status")).not.toContainText("Your session has expired")
   await expect(page.getByRole("table")).toHaveCount(0)
   await expect(page.getByText(/records loaded/)).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Retry Renewal", exact: true })).toBeEnabled()
+  const retryRenewal = page.getByRole("button", { name: "Retry Renewal", exact: true })
+  await expect(retryRenewal).toBeEnabled()
+  await page.getByRole("button", { name: "Sign Out", exact: true }).press("Tab")
+  await expect(retryRenewal).toBeFocused()
 
-  await page.waitForTimeout(250)
+  await page.clock.fastForward(250)
   expect(api.requests).toEqual([
     { method: "GET", cursor: null, limit: "20" },
     { method: "GET", cursor: CURSOR_TWO, limit: "20" },
@@ -918,7 +930,7 @@ test("a recoverable renewal failure suppresses records until explicit Retry Rene
     body: studentsPage(restarted, null),
   })
   wire.enqueue("InitiateAuth:REFRESH_TOKEN_AUTH", { AuthenticationResult: replacement })
-  await page.getByRole("button", { name: "Retry Renewal", exact: true }).click()
+  await page.keyboard.press("Enter")
 
   await expect(page.getByText(restarted[0].fullName, { exact: true })).toBeVisible()
   await expect(page.getByText("1 records loaded · Not a total student count")).toBeVisible()

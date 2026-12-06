@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { useAuth } from "@/hooks/use-auth"
 import { useStudentListing } from "@/hooks/use-student-listing"
+import type { AuthSnapshot } from "@/lib/auth/runtime-types"
 import { isApiConfigured, isCognitoConfigured } from "@/lib/config"
 import type { StudentListingError, StudentListingSnapshot } from "@/lib/students/listing-controller"
 
@@ -110,7 +111,7 @@ function retryPhaseMessage(snapshot: StudentListingSnapshot): string | null {
   }
 }
 
-function statusMessage(snapshot: StudentListingSnapshot): string {
+function statusMessage(snapshot: StudentListingSnapshot, auth: AuthSnapshot): string {
   const phase = retryPhaseMessage(snapshot)
   if (phase) return phase
   switch (snapshot.status) {
@@ -132,8 +133,16 @@ function statusMessage(snapshot: StudentListingSnapshot): string {
       return errorMessage(snapshot.error)
     case "refreshing":
       return "Renewing your session… Student records are hidden until renewal finishes."
-    case "auth-recovery-required":
-      return "Your session needs renewal. Retry renewal to load the listing from the first page."
+    case "auth-recovery-required": {
+      if (auth.status === "recoverable-failure" && auth.error.recovery === "retry-refresh")
+        return `${auth.error.message} You can also sign out and sign in again.`
+      if (auth.status === "expired" && auth.reason === "access-expired") {
+        const notice =
+          auth.error?.message ?? "Your session has expired. Try renewing it to continue."
+        return `${notice} You can also sign out and sign in again.`
+      }
+      return "Your session needs renewal. Try renewing it to continue, or sign out and sign in again."
+    }
     case "recovering":
       return "Retrying session renewal… Student records remain hidden."
     case "auth-required":
@@ -254,7 +263,7 @@ function ActiveListing() {
           <p>
             {snapshot.status === "idle" && !canLoad && !retryPhase
               ? "Preparing student listing…"
-              : statusMessage(snapshot)}
+              : statusMessage(snapshot, auth.snapshot)}
           </p>
         </div>
         {present && snapshot.rows.length > 0 ? (

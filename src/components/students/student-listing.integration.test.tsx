@@ -120,6 +120,31 @@ describe("listing UI with real hook, controller, adapter and runtime (controlled
     expect(screen.queryByRole("table")).not.toBeInTheDocument()
     expect(wire.fetch).toHaveBeenCalledTimes(2)
   })
+  it("timer expiry clears loaded records and offers recovery without starting a request", async () => {
+    const { attempt } = await source.signIn(90)
+    wire.reply()
+    await mount()
+    expect(screen.getByText(STUDENT.fullName)).toBeVisible()
+    expect(screen.getByText("1 records loaded · Not a total student count")).toBeVisible()
+    expect(screen.getByRole("button", { name: "Load More" })).toBeEnabled()
+
+    await act(async () => {
+      source.advance(90_000)
+      await flush()
+    })
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Your session has expired. Try renewing it to continue.",
+    )
+    expect(screen.queryByRole("table")).not.toBeInTheDocument()
+    expect(screen.queryByText(STUDENT.fullName)).not.toBeInTheDocument()
+    expect(screen.queryByText(/records loaded/)).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Load More" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Retry Renewal" })).toBeEnabled()
+    expect(attempt.refresh).not.toHaveBeenCalled()
+    expect(boundary.list).toHaveBeenCalledTimes(1)
+    expect(wire.fetch).toHaveBeenCalledTimes(1)
+  })
   it("403 removes the table without renewal and logout exposes a working fresh-sign-in path", async () => {
     const { attempt } = await source.signIn()
     wire.reply()
@@ -145,6 +170,9 @@ describe("listing UI with real hook, controller, adapter and runtime (controlled
       attempt.renewals[0].resolve(authFailure("refresh-unavailable", "retry-refresh"))
       await flush()
     })
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "The session could not be renewed. Try again.",
+    )
     expect(screen.getByRole("button", { name: "Retry Renewal" })).toBeEnabled()
     expect(wire.fetch).toHaveBeenCalledTimes(2)
     await click("Retry Renewal")
