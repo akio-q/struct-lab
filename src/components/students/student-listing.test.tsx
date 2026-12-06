@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { StudentListing } from "@/components/students/student-listing"
 import type { StudentListingRow, StudentListingSnapshot } from "@/lib/students/listing-controller"
 import type { AuthSnapshot } from "@/lib/auth/runtime-types"
+import { authFailure } from "@/lib/auth/errors"
 import * as config from "@/lib/config"
 import { configureTestCognito, installAuthGuards } from "@/test/auth-test-support"
 
@@ -296,6 +297,10 @@ describe("listing UI errors, suppression, recovery and logout", () => {
     render(<StudentListing />)
     expect(screen.getByText(ROW.fullName)).toBeVisible()
     expect(screen.getByRole("status")).toHaveAttribute("aria-live", "polite")
+    if (kind === "network")
+      expect(screen.getByRole("status")).toHaveTextContent("Could not reach the service.")
+    if (kind === "timeout")
+      expect(screen.getByRole("status")).toHaveTextContent("The request timed out.")
     expect(screen.queryByRole("button", { name: "Load More" })).not.toBeInTheDocument()
     if (retryable) {
       click("Retry")
@@ -335,6 +340,11 @@ describe("listing UI errors, suppression, recovery and logout", () => {
     (status) => {
       boundary.snapshot = { status, rows: [], hasMore: false }
       render(<StudentListing />)
+      expect(screen.getByRole("status")).toHaveTextContent(
+        status === "auth-required"
+          ? "Your local session has ended. Sign in again to request the listing."
+          : "Sign in with your administrator-managed teacher account to request the student listing.",
+      )
       expect(screen.getByRole("link", { name: "Teacher Sign-In" })).toHaveAttribute(
         "href",
         "/login",
@@ -342,12 +352,28 @@ describe("listing UI errors, suppression, recovery and logout", () => {
       expect(screen.queryByRole("button", { name: "Retry Renewal" })).not.toBeInTheDocument()
     },
   )
-  it("wires explicit recovery only to the controller renewal action", () => {
+  it("distinguishes expiry from a failed renewal and keeps recovery explicit", () => {
+    boundary.auth = { status: "expired", reason: "access-expired", recovery: "retry-refresh" }
     boundary.snapshot = { status: "auth-recovery-required", rows: [], hasMore: false }
     render(<StudentListing />)
+    const status = screen.getByRole("status")
+    expect(status).toHaveTextContent("Your session has expired. Try renewing it to continue.")
+    expect(status).toHaveTextContent("You can also sign out and sign in again.")
+    expect(screen.getByRole("button", { name: "Sign Out" })).toBeEnabled()
+    expect(boundary.actions.retryRenewal).not.toHaveBeenCalled()
     click("Retry Renewal")
     expect(boundary.actions.retryRenewal).toHaveBeenCalledTimes(1)
     expect(boundary.actions.loadInitial).not.toHaveBeenCalled()
+
+    boundary.auth = {
+      status: "recoverable-failure",
+      error: authFailure("refresh-unavailable", "retry-refresh").error,
+    }
+    update({ status: "auth-recovery-required", rows: [], hasMore: false })
+    expect(status).toHaveTextContent("The session could not be renewed. Try again.")
+    expect(status).not.toHaveTextContent("Your session has expired")
+    expect(screen.getByRole("button", { name: "Retry Renewal" })).toBeEnabled()
+    expect(boundary.actions.retryRenewal).toHaveBeenCalledTimes(1)
   })
   it.each(["refreshing", "recovering"] as const)(
     "shows %s progress without another listing/renewal control",
@@ -364,6 +390,7 @@ describe("listing UI errors, suppression, recovery and logout", () => {
     boundary.snapshot = { status: "forbidden", rows: [], hasMore: false }
     render(<StudentListing />)
     expect(screen.getByRole("heading", { name: "Access Denied" })).toBeVisible()
+    expect(screen.getByRole("status")).toHaveTextContent("This session cannot access the listing.")
     expect(screen.queryByRole("link", { name: "Teacher Sign-In" })).not.toBeInTheDocument()
     boundary.logout.mockImplementation(() => {
       boundary.auth = { status: "unauthenticated" }
@@ -372,6 +399,7 @@ describe("listing UI errors, suppression, recovery and logout", () => {
     click("Sign Out")
     expect(boundary.logout).toHaveBeenCalledTimes(1)
     expect(screen.getByRole("link", { name: "Teacher Sign-In" })).toHaveAttribute("href", "/login")
+    expect(screen.getByRole("status")).not.toHaveTextContent(/expired|session has ended/)
     expect(boundary.actions.retryRenewal).not.toHaveBeenCalled()
   })
   it("moves lost control focus to the panel heading when protected content disappears", () => {

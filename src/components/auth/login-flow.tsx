@@ -69,6 +69,10 @@ function AuthPanel() {
     snapshot.status === "recoverable-failure" || snapshot.status === "expired"
       ? snapshot.error?.message
       : undefined
+  const renewalNotice =
+    snapshot.status === "expired" && snapshot.reason === "access-expired"
+      ? "Your session has expired. Try renewing it to continue."
+      : "Your session needs renewal before it can be used again."
   const title =
     snapshot.status === "new-password-required"
       ? "Set a New Password"
@@ -127,7 +131,7 @@ function AuthPanel() {
         <CardDescription>
           {snapshot.status === "new-password-required"
             ? "Choose a replacement password and provide only the details requested below."
-            : "Your session stays in this browser tab until you sign out or reload."}
+            : "Your session stays in this browser tab. If it expires, you may need to renew it or sign in again. Signing out or reloading clears it."}
         </CardDescription>
       </CardHeader>
       <CardContent className="pt-4">
@@ -172,7 +176,10 @@ function AuthPanel() {
               ) : snapshot.status === "forbidden" ? (
                 <p>Access is not available. Contact your administrator if you need help.</p>
               ) : (
-                <p>{error ?? "Your session needs renewal before it can be used again."}</p>
+                <p>
+                  {error ?? renewalNotice}
+                  {canRetry ? " You can also sign out and sign in again." : null}
+                </p>
               )}
             </div>
             {snapshot.status === "signing-in" || snapshot.status === "refreshing" ? (

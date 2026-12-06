@@ -430,6 +430,7 @@ describe("new-password-required", () => {
       expect(input).toHaveValue("")
       expect(screen.queryByLabelText("New password")).not.toBeInTheDocument()
       expect(screen.getByLabelText("Password")).toHaveValue("")
+      expect(screen.getByText("Your local session has ended. Sign in again.")).toBeVisible()
       expect(boundary.actions.retryRefresh).not.toHaveBeenCalled()
     },
   )
@@ -460,6 +461,19 @@ describe("session recovery", () => {
             }
       boundary.actions.retryRefresh.mockReturnValue(deferred<AuthActionResult>().promise)
       render(<LoginFlow />)
+      expect(
+        screen.getByText(
+          "Your session stays in this browser tab. If it expires, you may need to renew it or sign in again. Signing out or reloading clears it.",
+        ),
+      ).toBeVisible()
+      const statusRegion = screen.getByRole("status")
+      expect(statusRegion).toHaveTextContent(
+        status === "expired"
+          ? "Your session has expired. Try renewing it to continue."
+          : "The session could not be renewed. Try again.",
+      )
+      expect(statusRegion).toHaveTextContent("You can also sign out and sign in again.")
+      expect(screen.getByRole("button", { name: "Sign Out" })).toBeEnabled()
       expect(boundary.actions.retryRefresh).not.toHaveBeenCalled()
       const button = screen.getByRole("button", { name: "Retry Renewal" })
       fireEvent.click(button)
@@ -487,6 +501,7 @@ describe("session recovery", () => {
     expect(screen.queryByRole("button", { name: "Retry Renewal" })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Sign Out" }))
     expect(screen.getByRole("button", { name: "Sign In" })).toBeEnabled()
+    expect(screen.queryByText(/Your session has expired/)).not.toBeInTheDocument()
   })
 })
 
