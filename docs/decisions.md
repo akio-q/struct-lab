@@ -466,3 +466,7 @@ The [P5-09 release checklist](p5-09-acceptance.md#mandatory-release-checklist) r
 and outstanding requirements. The CDK reference/deployed CORS difference remains a follow-up, with no
 infrastructure change approved here. CR-1 and A-05 are **NOT WAIVED**. AWS Free Plan and Vercel Hobby
 are unchanged. **Final production release — NOT AUTHORIZED.**
+
+## Phase 6 acceptance pointer — 2026-12-07
+
+The [Phase 6 acceptance record](p6-acceptance.md) records the later CDK/CORS alignment, controlled AWS changes and qualified final review. CR-1's mandatory correction and deterministic offline verification are met; deployed clock rollback remains unverified. The combined A-05 renewal and retained server-wait Chromium scenario passed. Mandatory live A-05 response evidence and current Vercel Production provenance remain open. This clarification does not change ADR-009, ADR-010, or ADR-011 or rewrite the historical P5-09 observations. **CR-1 and A-05 are not waived. Final Production Release is NOT AUTHORIZED.**

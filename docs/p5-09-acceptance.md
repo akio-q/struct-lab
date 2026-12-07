@@ -7,6 +7,8 @@
 - **Final production release — NOT AUTHORIZED.**
 - **CR-1 and A-05 — NOT WAIVED.**
 
+**Later closeout (2026-12-07):** Git history records the P5-09 documentation merges through PRs #5 and #6. The [Phase 6 acceptance record](p6-acceptance.md) provides the subsequent scoped public API and guarded Chromium results, review verdict, and current release-evidence boundaries. The deployment identity and observations below remain historical P5-09 evidence.
+
 ## Stage completion
 
 | Stage   | Status within approved scope                                                                                                                                                                                                                                  |

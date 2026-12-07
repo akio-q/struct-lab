@@ -4,7 +4,7 @@ StructLab is a Next.js App Router application with a public playground, registra
 
 ## Target
 
-StructLab uses **Vercel Hobby** and the existing **AWS Free Plan** integration. The repository contains no `vercel.json`. The [P5-09 acceptance record](p5-09-acceptance.md) tracks the controlled deployment, qualified live acceptance and mandatory release gates. Earlier scoped evidence remains in the [P5-05](p5-05-acceptance.md), [P5-06](p5-06-acceptance.md), [P5-07](p5-07-acceptance.md) and [P5-08](p5-08-acceptance.md) records.
+StructLab uses **Vercel Hobby** and the existing **AWS Free Plan** integration. The repository contains no `vercel.json`. The [Phase 6 acceptance record](p6-acceptance.md) tracks the controlled AWS deployment, public API results, qualified manual acceptance, and open release evidence. The [P5-09 acceptance record](p5-09-acceptance.md) preserves the historical controlled frontend deployment and the mandatory release checklist.
 
 | Setting         | Value                               |
 | --------------- | ----------------------------------- |
@@ -17,9 +17,9 @@ StructLab uses **Vercel Hobby** and the existing **AWS Free Plan** integration. 
 
 `package.json` pins `packageManager` to `pnpm@11.14.0`, so Corepack resolves the same pnpm version locally, in CI, and on Vercel.
 
-Node.js 24.x is the supported frontend major for local development, CI and future Vercel deployments. The currently verified local version is 24.18.0 with pnpm 11.14.0. [Vercel supports Node.js 24.x](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions) and rolls minor/patch updates within the selected major; `engines.node` is deliberately `24.x`, not a patch pin.
+Node.js 24.x is the supported frontend major for local development, CI and future Vercel deployments. The Phase 6 final local checks used 24.13.1 with pnpm 11.14.0. [Vercel supports Node.js 24.x](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions) and rolls minor/patch updates within the selected major; `engines.node` is deliberately `24.x`, not a patch pin.
 
-Per [ADR-010](decisions.md#adr-010-frontend-nodejs-24-runtime-standardization), the separate backend AWS Lambda runtime remains `nodejs22.x`; the two repositories do not need matching Node majors. Frontend Node 22 verification was not performed and is superseded. The operator confirmed Node.js 24.x in metadata for six deployed Vercel Functions. Direct build-time Node version evidence remains **NOT VERIFIED**.
+Per [ADR-010](decisions.md#adr-010-frontend-nodejs-24-runtime-standardization), the separate backend AWS Lambda runtime remains `nodejs22.x`; the two repositories do not need matching Node majors. Frontend Node 22 verification was not performed and is superseded. At P5-09, the operator confirmed Node.js 24.x in metadata for six deployed Vercel Functions. Direct build-time Node version evidence remains **NOT VERIFIED**.
 
 ## First-time Vercel setup
 
@@ -40,9 +40,9 @@ The public playground requires no AWS integration configuration. Registration re
 
 The P5-09 record documents the four integration variables as configured in Vercel for **Production only**, not Preview or Development. Local tooling can run without those values. The populated example targets the shared, manually managed AWS `dev` backend; integrated testing against it requires separate authorization. Local, Preview, and Production describe frontend build and hosting scopes. Vercel Production does not imply a separate AWS production environment, and neither a separate preview URL nor a local build isolates backend data or identity.
 
-The operator confirmed Production domain approval, deployed API CORS/exposure configuration and deployed Cognito **Don't remember** device tracking in P5-09. Qualified live workflows demonstrate usable integration on the accepted deployment; independent build-time inlining evidence remains unverified. Production-origin CORS passed for the observed HTTP 401 only. Its `Access-Control-Expose-Headers` included `retry-after`; actual `Retry-After` emission, JavaScript readability of a present header, and true gateway 429/5xx CORS remain unverified. See the [P5-09 release gates](p5-09-acceptance.md#remaining-verification-and-release-gates).
+The operator confirmed Production domain approval, deployed API CORS/exposure configuration and deployed Cognito **Don't remember** device tracking in P5-09. P5-09 observed Production-origin CORS on HTTP 401. P6-03e.1 later checked both approved origins on health, preflights and anonymous listing and confirmed CORS on the four Unicode validation responses using the Production origin. These were raw HTTP checks. Actual `Retry-After` emission, JavaScript readability of a present header, and true gateway `429`/`5xx` CORS remain unverified. See the [Phase 6 release gates](p6-acceptance.md#cr-1-and-a-05-release-gates).
 
-P6-02.1 aligned the backend CDK reference with the documented Production origin and `retry-after` exposure. That repository change and its local verification did not re-verify live AWS or create another environment. Local checks, the required remote GitHub Actions Quality gate, and separately authorized live acceptance provide distinct evidence.
+P6-02.1 aligned the backend CDK reference with the documented Production origin and `retry-after` exposure. P6-03d later verified that the existing API already matched and required no CORS mutation. The controlled AWS changes were limited to create-student code and the registration route throttle; the shared backend environment did not change. Local checks, remote GitHub Actions, and separately authorized live acceptance provide distinct evidence.
 
 ## Continuous integration and deployment
 
@@ -69,13 +69,19 @@ Preview deployments use the associated branch revision and Preview-scoped enviro
 
 ## Production deployment
 
-The accepted [Production deployment](https://struct-lab-playground.vercel.app), `5gNpmHWmK`, uses
-`f3c4ea8cd0f2c629ba22a911f4bc13de6cff3098` and was Ready at the operator's last verification. The PR #5
+The historical P5-09 [Production deployment](https://struct-lab-playground.vercel.app), `5gNpmHWmK`, used
+`f3c4ea8cd0f2c629ba22a911f4bc13de6cff3098` and was Ready at that checkpoint. The PR #5
 repository baseline, `5fe51b28422b72d9bd00d402f368d246ebd39cab`, differs only in documentation and is not
 the accepted deployed SHA. **Controlled deployment — SUCCESSFUL. Live functional acceptance — QUALIFIED PASS.
 Final production release — NOT AUTHORIZED.**
 
-The operator intentionally retained the 21 last-confirmed demonstration records. See the
+For Phase 6, the operator reported Production operational. The exact current serving deployment ID, full
+source SHA, build-time Node.js version, and deployment-specific integration inlining remain unverified.
+Documentation-only frontend merges may trigger Vercel; record the resulting deployment identity and CI
+status separately when available. The implementation baseline and its CI run do not establish deployment
+of a later documentation revision.
+
+At P5-09 the operator intentionally retained the 21 then-confirmed demonstration records. See the
 [retention decision](p5-09-acceptance.md#retained-demonstration-data) before planning any data cleanup.
 
 For a future separately approved Production deployment and smoke check:

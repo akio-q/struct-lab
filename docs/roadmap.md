@@ -574,9 +574,9 @@ The historical release plan above remains unchanged. Current P5-07 completion an
   - [x] P5-09.1–P5-09.3: deployment preparation, saved Vercel/AWS/Cognito configuration and the accepted read-only backend review.
   - [x] P5-09.4–P5-09.6: controlled deployment, qualified live verification and gate review. The operator confirmed HTTP 401 CORS and live multi-page pagination.
   - [x] P5-09.7: documentation preparation and corrections complete. Independent re-review (P5-09.7d), offline pre-commit checks (P5-09.7e), and local phase checkpoint checks (P5-09.7f.1) passed. The operator accepted the [documentation and local verification](p5-09-acceptance.md#p5-097--documentation-review-and-local-verification) within their recorded scope.
-  - [ ] Validate the status-update diff before operator commit approval. Closeout commit, push, PR, merge and final Git synchronization remain pending.
-  - [ ] [Mandatory release checklist](p5-09-acceptance.md#mandatory-release-checklist): actual `Retry-After` emission and browser readability, true gateway 429/5xx CORS, direct Vercel build-time Node and independent Production inlining evidence, final deployed release verification, and explicit operator release authorization remain outstanding. Production-origin CORS passed for the observed HTTP 401 only.
-  - [ ] [Residual verification limits](p5-09-acceptance.md#scoped-acceptance-and-residual-verification-limits) and [follow-up](p5-09-acceptance.md#deferred-observations-and-follow-up): deployed token renewal and BFCache remain unverified. Track W-03 (**OPEN / DEFERRED**), W-04 (**OPEN / UX OBSERVATION**), Permissions-Policy warnings of unknown source, backend CDK/CORS drift, and the [unassigned SDK migration](p5-09-acceptance.md#sdk-migration-lifecycle). CR-1 and A-05 are **NOT WAIVED**.
+  - [x] P5-09 documentation was integrated through PRs #5 and #6; the [Phase 6 record](p6-acceptance.md) verifies the later synchronized implementation baselines.
+  - [ ] [Mandatory release checklist](p5-09-acceptance.md#mandatory-release-checklist): actual `Retry-After` emission and browser readability, true gateway 429/5xx CORS, direct Vercel build-time Node and independent Production inlining evidence, final deployed release verification, and explicit operator release authorization remain outstanding. P5-09 confirmed CORS on HTTP 401; [Phase 6](p6-acceptance.md#live-functional-acceptance) expanded the raw HTTP coverage.
+  - [ ] [Residual verification limits](p5-09-acceptance.md#scoped-acceptance-and-residual-verification-limits) and [follow-up](p5-09-acceptance.md#deferred-observations-and-follow-up): deployed renewal traffic and BFCache remain independently unverified. Track W-03 (**OPEN / DEFERRED**), W-04 (**OPEN / UX OBSERVATION**), Permissions-Policy warnings of unknown source, and the [unassigned SDK migration](p5-09-acceptance.md#sdk-migration-lifecycle). Backend CDK/CORS alignment was verified in Phase 6. CR-1 and A-05 are **NOT WAIVED**.
 
 Earlier scoped evidence still applies: [P5-06 manual renewal](p5-06-acceptance.md#manual-live-acceptance--operator-report-2026-11-29) used a local frontend with the live development backend; [P5-08](p5-08-acceptance.md) records the qualified live password challenge and the Node 24 GitHub Actions run. None establishes deployed renewal or BFCache.
 
@@ -586,12 +586,23 @@ Earlier scoped evidence still applies: [P5-06 manual renewal](p5-06-acceptance.m
 - **Manual UI acceptance — PASS** (P5-10.2).
 - **Independent code review — PASS** (P5-10.3).
 - **Full local verification — PASS** (P5-10.3a).
-- **Production deployment — PENDING.**
-- **Live navigation acceptance — PENDING.**
+- **Production deployment:** no deployment identity independently captured for this checkpoint; see the [later Phase 6 evidence](p6-acceptance.md#remote-ci-and-vercel-evidence).
+- **Live navigation acceptance:** not established at P5-10; subsequent Phase 6 manual functional acceptance is operator-reported.
 
 P5-10.3a ran on Node.js 24.13.1 and pnpm 11.14.0. Unit tests passed 1,299/1,299 across 64 files. The default Chromium suite passed 98/98 end-to-end tests, with zero failed, skipped, flaky, or retried tests. Lint, typecheck, formatting, both Git whitespace checks, and the local production build passed. The pnpm workspace warning was handled with process-scoped `pnpm_config_verify_deps_before_run=warn`; no dependencies were installed.
 
-The earlier registration-form unit-test failure remains an unresolved low-severity reliability observation. The failure did not recur in P5-10.3a, and its cause remains unknown.
+The earlier registration-form unit-test failure did not recur in P5-10.3a. Historical OBS-01 remains unconfirmed; the separately captured intermittent failure was corrected and reviewed in Phase 6.
+
+### Phase 6 — Code Review Remediation, Controlled Deployment and Functional Acceptance
+
+- **Implementation — COMPLETE** within the approved scope.
+- **Final offline verification — PASS:** 2,038 standard results and one separate temporary guarded Chromium result.
+- **Controlled AWS deployment — SUCCESSFUL. Public API functional acceptance — PASS.**
+- **Manual functional acceptance — QUALIFIED**, operator-reported.
+- **Independent final review — QUALIFIED PASS.** Documentation closeout is complete as a change, pending operator Git acceptance.
+- **Final deployed verification — INCOMPLETE. Final Production Release — NOT AUTHORIZED.** Mandatory live A-05 evidence and exact Vercel Production evidence remain open; CR-1 and A-05 are not waived.
+
+See the [Phase 6 acceptance record](p6-acceptance.md) for finding dispositions, evidence provenance, and narrow rollback readiness.
 
 ## Original v1 deferred scope (historical)
 

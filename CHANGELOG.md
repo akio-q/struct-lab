@@ -15,8 +15,12 @@ All notable changes to StructLab are documented here. This project uses [Semanti
 - P5-08.4b registration pre-hydration input loss (W-01) by keeping the server-rendered fields and submit button inert until a hydration flag flips, without changing validation, trimming or single-shot submission. P5-08.4b Access Denied focus recovery (W-02) from an enclosing ancestor while unrelated controls keep focus. The W-03 re-login input-clearing finding remains open and deferred.
 - P5-07 minimatch advisory remediation through compatible parent dependency updates: resolved versions 11.0.9 and 3.1.5; the three pre-existing ESLint plugin peer exclusions remain unresolved.
 - P5-07 array reduced-motion hydration mismatch by extending the existing initial-animation-suppression boundary over array slots and items. The initial decorative normal-motion slot entrance is intentionally removed; subsequent motion remains.
+- Phase 6 visualizer operation boundaries and trace reset, Linked List traversal and target selection, and Queue/Deque explanations of conceptual and engine complexity.
+- Phase 6 registration Unicode validation and session expiry/renewal guidance. The intermittent registration `beforeunload` test was synchronized with React effects; historical OBS-01 remains unconfirmed.
 
 ### Documentation
+
+- [Phase 6 acceptance](docs/p6-acceptance.md): approved remediation complete, offline and public API checks passed, and the controlled AWS update succeeded. Manual acceptance and the independent final review remain qualified. Final deployed verification is incomplete and Final Production Release is not authorized.
 
 - [P5-09 acceptance and closeout](docs/p5-09-acceptance.md): records the successful controlled Production deployment, qualified manual live acceptance (including [pagination: 20 records on page one and 1 on page two](docs/p5-09-acceptance.md#live-functional-acceptance)), approved demonstration data retention and outstanding release gates. P5-09.7 passed independent documentation re-review, offline pre-commit checks and local phase checkpoint checks. The operator accepted those results within their recorded scope; final production release is not authorized.
 - [P5-08 acceptance and handoff](docs/p5-08-acceptance.md): P5-08.4b qualified cross-browser and isolated local production acceptance, P5-08.5 qualified localhost-CORS acceptance, P5-08.6 qualified live `NEW_PASSWORD_REQUIRED` manual acceptance of the operator-executed scope, the P5-08.7 final regression record (1298/1298 unit, both isolated builds, 8/8 production smoke and W-01 registration passed; initial development E2E 94/95, then P5-08.7.1 corrected one navigation test's cross-document synchronization and the full suite passed 95/95), the P5-08.8.1 closeout and PR preparation, the P5-08.8 post-merge closeout (PR #4 merged; actual Node 24 CI run at 24.22.3 with Quality gate PASS and unit 1298/1298; Vercel Ignored Build Step canceled the production builds for PR #3 and PR #4), CR-1/A-05 scoped verification records, Chromium-only actual-BFCache acceptance, and the open W-03 disposition. P5-08 is complete with qualified acceptance.
@@ -28,6 +32,7 @@ All notable changes to StructLab are documented here. This project uses [Semanti
 
 - Opt-in `playwright.compatibility.config.ts` and `playwright.production.compatibility.config.ts` targeted Firefox 157.0/WebKit 27.2 development and isolated-production smoke configurations. The default `playwright test` collection remains Chromium-only and unchanged.
 - Frontend Node.js 24.x standardization under ADR-010; pnpm remains 11.14.0 and backend Lambda remains `nodejs22.x`.
+- Chromium Playwright E2E is part of the required GitHub Actions Quality gate and fails the job on flaky tests.
 
 ## [1.0.0] - 2026-11-09
 
