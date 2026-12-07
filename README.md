@@ -23,15 +23,15 @@ v1.0.0 is released. All five structures are complete.
 - [x] Inspector, step log, and pointer details
 - [x] Keyboard navigation, live announcements, and reduced motion
 - [x] Responsive canvas with a mobile playback dock
-- [x] CI quality gate for lint, typecheck, tests, formatting, and build
+- [x] CI Quality gate for lint, typecheck, unit tests, formatting, build, and Chromium E2E
 
 See the [roadmap](docs/roadmap.md) for the full plan and the [changelog](CHANGELOG.md) for release contents.
 
-Post-v1 integration adds public student registration, teacher sign-in, and a protected student listing with pagination. [P5-06](docs/p5-06-acceptance.md) retains qualified manual acceptance, [P5-07](docs/p5-07-acceptance.md) records completed navigation and security hardening, and [P5-08](docs/p5-08-acceptance.md) is complete with qualified end-to-end acceptance. The [P5-09 acceptance record](docs/p5-09-acceptance.md) tracks the controlled deployment, qualified live results, and open release gates. P5-09.7 passed independent documentation re-review, offline pre-commit checks, and local phase checkpoint verification. The operator accepted those results within their recorded scope; Git integration remains pending.
+Post-v1 integration adds public student registration, teacher sign-in, and a protected student listing with pagination. The [Phase 6 acceptance record](docs/p6-acceptance.md) documents completed remediation, passing offline checks and public API acceptance, successful controlled AWS deployment, and qualified operator-reported manual acceptance. The independent review returned **QUALIFIED PASS**. Documentation is pending operator Git acceptance; **Final Production Release is NOT AUTHORIZED**. The [P5-09 record](docs/p5-09-acceptance.md) retains its historical deployment and acceptance evidence.
 
 ## Requirements
 
-- Node.js 24.x (currently verified locally: 24.18.0)
+- Node.js 24.x (Phase 6 final local checks: 24.13.1)
 - pnpm 11.14.0
 
 Node.js 24.x is the supported frontend major for local development, CI and future Vercel deployments ([ADR-010](docs/decisions.md#adr-010-frontend-nodejs-24-runtime-standardization)). The separate backend AWS Lambda runtime remains `nodejs22.x`; frontend and backend do not need matching Node majors.
@@ -53,7 +53,7 @@ pnpm dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-The Playground header in this revision includes **Register** (`/register`) and **Teacher Login** (`/login`). Both links have been verified locally and have not yet been deployed to Production.
+The Playground header includes **Register** (`/register`) and **Teacher Login** (`/login`). See the [Phase 6 record](docs/p6-acceptance.md#remote-ci-and-vercel-evidence) for the distinction between operator-reported readiness and the unverified exact current Production revision.
 
 No environment variables are required for the playground. The public, non-secret configuration for the API integration is documented in `.env.example`:
 
@@ -68,17 +68,17 @@ No environment variables are required for the playground. The public, non-secret
 
 ### Teacher sign-in
 
-Teacher sign-in at `/login` uses browser-only Cognito SRP. Sessions are memory-only per document: client navigation preserves the session, reload clears it, and local logout does not remotely revoke tokens. Cognito sign-in enables the protected `/admin/students` journey; the backend enforces access. The `NEW_PASSWORD_REQUIRED` challenge has [qualified manual acceptance](docs/p5-08-acceptance.md#p5-086--live-new_password_required-qualified-manual-acceptance) for the operator-executed scope. Earlier [qualified manual renewal evidence](docs/p5-06-acceptance.md) came from a local frontend using the live development backend. Actual deployed renewal and BFCache restoration remain unverified; CR-1 and A-05 are not waived. Automated tests use synthetic fixtures and do not contact AWS.
+Teacher sign-in at `/login` uses browser-only Cognito SRP. Sessions are memory-only per document: client navigation preserves the session, reload clears it, and local logout does not remotely revoke tokens. Cognito sign-in enables the protected `/admin/students` journey; the backend enforces access. The `NEW_PASSWORD_REQUIRED` challenge has [qualified manual acceptance](docs/p5-08-acceptance.md#p5-086--live-new_password_required-qualified-manual-acceptance) for the operator-executed scope. Phase 6 natural expiry and recovery are operator-reported; no renewal exchange was independently captured. Deployed clock rollback and BFCache restoration remain unverified. [CR-1 and A-05](docs/p6-acceptance.md#cr-1-and-a-05-release-gates) are not waived. Automated tests use synthetic fixtures and do not contact AWS.
 
 ### Public student registration & health
 
 Registration needs only `NEXT_PUBLIC_API_BASE_URL`, not Cognito configuration. Without a valid API URL, the page shows an unavailable state and sends nothing; the playground still works.
 
-- Name and group are trimmed and validated against the backend’s UTF-16 length and serialized UTF-8 byte limits. Only those two fields are sent.
+- Name and group are trimmed and validated for UTF-16 length, unsupported Unicode, and meaningful visible content. The request also follows the backend’s serialized UTF-8 byte limit. Only those two fields are sent.
 - A confirmed `201` displays the server’s receipt. Nothing is generated locally or silently reset.
 - Registrations are not idempotent. Uncertain outcomes (including timeout, network errors, `429`, `5xx`, and invalid responses) are never retried automatically. Values remain editable; another submission requires explicit acknowledgement of the duplicate risk. Ask your teacher to check the roster first.
 - **Check API status** performs one `getHealth()` / `GET /health` request per press. It never runs on mount, polls, or gates registration. A failed check is informational.
-- The operator-confirmed deployed CORS allowlist includes localhost and the approved Production origin. See [deployment verification limits](docs/p5-09-acceptance.md#remaining-verification-and-release-gates) for the observed HTTP 401 and unverified gateway errors.
+- The deployed CORS allowlist includes localhost and the approved Production origin. See the [Phase 6 HTTP results](docs/p6-acceptance.md#live-functional-acceptance) for the verified responses and the limits of browser and gateway-error evidence.
 
 Automated tests do not contact AWS or Cognito. Vitest blocks unmocked fetches. Playwright starts its own server with a local API URL (overriding local env files), mocks API responses with `page.route()`, and automatically blocks/fails unexpected external or unmocked API requests across the entire suite. Stop any existing port-3000 server before `pnpm test:e2e`. Missing/invalid configuration is covered in unit tests; the E2E server uses one configured browser bundle. A health check against a live endpoint, or a real registration, requires separate operator approval.
 

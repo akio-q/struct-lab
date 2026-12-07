@@ -226,6 +226,7 @@ export interface TraceFrame<S> {
   complexity: Complexity
   highlights: Highlight[]
   feedback: Feedback
+  boundary: boolean
 }
 
 export interface Trace<S> {
@@ -234,11 +235,13 @@ export interface Trace<S> {
 }
 ```
 
-The trace player owns playback status, speed, cursor movement, reset, and automatic pause when a panel becomes inactive.
+The trace player owns playback status, speed, cursor movement, reset, and automatic pause when a panel becomes inactive. A genuine initial frame and each operation's final frame are marked as boundaries. Dispatch is allowed only on an active, non-playing panel at a boundary (or before any frames exist). The player checks the frame and dispatch authorization synchronously to reject stale or duplicate operations. Dispatch from an earlier boundary replaces the future frames; reset stops playback and returns to the first frame without clearing the trace.
 
 Keyboard shortcuts apply only to the active panel and never while an editable control has focus. Space toggles play/pause, the left and right arrows step backward and forward, Home resets the trace, and `[` / `]` change playback speed.
 
 ## Structure models
+
+Complexity badges describe the conceptual data-structure operations. The renderer and trace history have separate costs: immutable array updates in the engine can copy O(n) references in O(n) time and space, and retained frames can keep prior snapshots alive.
 
 ### Array
 
@@ -263,7 +266,7 @@ Keyboard shortcuts apply only to the active panel and never while an editable co
 
 - FIFO horizontal pipeline
 - Head is the first item; tail is the last item
-- Enqueue/dequeue are O(1) conceptually
+- Enqueue/dequeue are O(1) conceptually; the immutable engine copies array references in O(n) time and space
 - Rail recentering is presentational and must not be described as element shifting
 - Space is O(n)
 
@@ -271,7 +274,7 @@ Keyboard shortcuts apply only to the active panel and never while an editable co
 
 - Double-ended pipeline
 - Front is the first item; back is the last item
-- Push/pop at both ends are O(1)
+- Push/pop at both ends are O(1) conceptually; the immutable engine copies array references in O(n) time and space
 - Space is O(n)
 
 ### Doubly linked list
@@ -297,6 +300,8 @@ Complexity:
 - Insert/remove at a known node: O(1)
 - Search/traversal: O(n)
 - Space: O(n)
+
+These are model costs. The engine validates integrity and indexes nodes in O(n) time and working space with expected constant-time Map/Set operations. Immutable node-array updates also take O(n) time and new array space. Traversal reports invalid endpoints, missing links or repeated nodes; a successful tail termination requires a healthy, complete walk. Insert/remove requires a valid explicit node selection.
 
 ## Visual system
 
