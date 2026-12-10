@@ -19,8 +19,10 @@ export function ComplexityBadge({ complexity, className }: ComplexityBadgeProps)
           <span className="font-semibold text-foreground">{complexity.space}</span>
         </span>
       </div>
-      <p className="text-xs text-pretty break-words text-muted-foreground">{complexity.note}</p>
-      <p className="text-xs text-pretty break-words text-muted-foreground">
+      <p className="text-[11px] leading-snug text-pretty break-words text-muted-foreground">
+        {complexity.note}
+      </p>
+      <p className="text-[11px] leading-snug text-pretty break-words text-muted-foreground">
         Model time measures the modeled action or current trace step, not total application runtime.
         Data space counts stored item/node records, not auxiliary allocations, modeled spare
         capacity, or retained trace history. n is the stored item/node count. Trace generation and

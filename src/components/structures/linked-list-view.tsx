@@ -517,7 +517,24 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
         </div>
       </StageFrame>
 
-      <InspectorPanel label="Linked list inspector">
+      <InspectorPanel
+        label="Linked list inspector"
+        footer={
+          <PlaybackDock>
+            <PlaybackControls
+              status={player.status}
+              speed={player.speed}
+              cursor={player.trace.cursor}
+              total={player.trace.frames.length}
+              onTogglePlay={player.togglePlay}
+              onStepBack={handleStepBack}
+              onStepForward={handleStepForward}
+              onReset={handleReset}
+              onSpeedChange={player.setSpeed}
+            />
+          </PlaybackDock>
+        }
+      >
         <InspectorSection title="Current step">
           <p className="font-mono text-xs text-foreground">
             {player.frame ? `${player.frame.operation} · ${player.frame.phase}` : "Idle"}
@@ -533,6 +550,15 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
 
         <InspectorSection title="State">
           <PointerInspector pointers={pointers} />
+        </InspectorSection>
+
+        <InspectorSection title="Trace">
+          <StepLog
+            entries={player.trace.frames}
+            cursor={player.trace.cursor}
+            onSelect={handleSelectFrame}
+            className="max-h-56 overflow-y-auto overscroll-y-contain pr-1"
+          />
         </InspectorSection>
 
         <InspectorSection title="Addresses">
@@ -589,29 +615,6 @@ export function LinkedListView({ active = true }: LinkedListViewProps) {
             </p>
           )}
         </InspectorSection>
-
-        <InspectorSection title="Trace">
-          <StepLog
-            entries={player.trace.frames}
-            cursor={player.trace.cursor}
-            onSelect={handleSelectFrame}
-            className="max-h-56 overflow-y-auto overscroll-y-contain pr-1"
-          />
-        </InspectorSection>
-
-        <PlaybackDock>
-          <PlaybackControls
-            status={player.status}
-            speed={player.speed}
-            cursor={player.trace.cursor}
-            total={player.trace.frames.length}
-            onTogglePlay={player.togglePlay}
-            onStepBack={handleStepBack}
-            onStepForward={handleStepForward}
-            onReset={handleReset}
-            onSpeedChange={player.setSpeed}
-          />
-        </PlaybackDock>
       </InspectorPanel>
     </div>
   )
