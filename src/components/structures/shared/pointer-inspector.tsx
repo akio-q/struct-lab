@@ -13,23 +13,30 @@ const toneClasses: Record<PointerTone, string> = {
   danger: "text-destructive",
 }
 
+/**
+ * Compact readout grid: label above value, two tiles per row so long pointer
+ * lists stay short and scan like an instrument panel.
+ */
 export function PointerInspector({ pointers, className }: PointerInspectorProps) {
   if (pointers.length === 0) {
     return <p className={cn("text-xs text-muted-foreground", className)}>No pointer state yet.</p>
   }
 
   return (
-    <dl className={cn("grid gap-1.5", className)}>
+    <dl className={cn("grid grid-cols-2 gap-1.5 max-[359px]:grid-cols-1", className)}>
       {pointers.map((pointer) => (
         <div
           key={pointer.label}
-          className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-background/30 px-2.5 py-1.5"
+          className="flex min-w-0 flex-col gap-0.5 rounded-lg border border-border/60 bg-background/30 px-2 py-1.5"
         >
-          <dt className="font-mono text-[11px] tracking-wide text-muted-foreground uppercase">
+          <dt className="truncate font-mono text-[10px] leading-4 tracking-[0.1em] text-muted-foreground uppercase">
             {pointer.label}
           </dt>
           <dd
-            className={cn("font-mono text-xs tabular-nums", toneClasses[pointer.tone ?? "default"])}
+            className={cn(
+              "truncate font-mono text-xs leading-4 tabular-nums",
+              toneClasses[pointer.tone ?? "default"],
+            )}
           >
             {pointer.value === null ? "null" : pointer.value}
           </dd>

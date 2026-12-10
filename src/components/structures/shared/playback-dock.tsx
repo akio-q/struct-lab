@@ -7,9 +7,10 @@ export interface PlaybackDockProps {
 }
 
 /**
- * Playback wrapper. On desktop it is the last inspector card; below `lg` it is
- * a fixed bottom dock so transport controls stay reachable while the canvas
- * and operation panel scroll.
+ * Playback wrapper. On desktop it is the pinned footer of the inspector rail,
+ * so transport stays reachable while a long inspector scrolls. Below `lg` it is
+ * a fixed bottom dock so transport controls stay reachable while the canvas and
+ * operation panel scroll.
  */
 export function PlaybackDock({ children, className }: PlaybackDockProps) {
   return (

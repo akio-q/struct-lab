@@ -369,7 +369,24 @@ export function DequeView({ active = true }: DequeViewProps) {
         </div>
       </StageFrame>
 
-      <InspectorPanel label="Deque inspector">
+      <InspectorPanel
+        label="Deque inspector"
+        footer={
+          <PlaybackDock>
+            <PlaybackControls
+              status={player.status}
+              speed={player.speed}
+              cursor={player.trace.cursor}
+              total={player.trace.frames.length}
+              onTogglePlay={player.togglePlay}
+              onStepBack={player.stepBack}
+              onStepForward={player.stepForward}
+              onReset={player.reset}
+              onSpeedChange={player.setSpeed}
+            />
+          </PlaybackDock>
+        }
+      >
         <InspectorSection title="Current step">
           <p className="font-mono text-xs text-foreground">
             {player.frame ? `${player.frame.operation} · ${player.frame.phase}` : "Idle"}
@@ -395,20 +412,6 @@ export function DequeView({ active = true }: DequeViewProps) {
             className="max-h-56 overflow-y-auto overscroll-y-contain pr-1"
           />
         </InspectorSection>
-
-        <PlaybackDock>
-          <PlaybackControls
-            status={player.status}
-            speed={player.speed}
-            cursor={player.trace.cursor}
-            total={player.trace.frames.length}
-            onTogglePlay={player.togglePlay}
-            onStepBack={player.stepBack}
-            onStepForward={player.stepForward}
-            onReset={player.reset}
-            onSpeedChange={player.setSpeed}
-          />
-        </PlaybackDock>
       </InspectorPanel>
     </div>
   )
